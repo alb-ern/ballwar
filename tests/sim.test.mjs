@@ -2,8 +2,10 @@ import { BALL_DEFS } from '../src/sim/balls.js';
 import { ABILITY_HANDLERS } from '../src/sim/abilities.js';
 import {
   ARENA_SIZE,
+  ARENA_SIZE_2V2,
   FIXED_DT,
   MIN_ARENA_SIZE,
+  MIN_ARENA_SIZE_2V2,
   MODES,
   PHASES,
   RARITY_META,
@@ -334,6 +336,82 @@ test('Room code helpers generate and sanitize codes consistently', () => {
   assert(/^[A-Z0-9]{4}$/.test(code), `Generated room code should be 4 uppercase alphanumerics, got ${code}`);
   assert(sanitizeRoomCode(' ab-12$xy78 ') === 'AB12XY', 'sanitizeRoomCode should strip invalid chars, uppercase, and cap at 6');
   assert(sanitizeRoomCode('') === '', 'sanitizeRoomCode should handle empty string');
+});
+
+test('2v2 spawns 4 balls on a 740px arena and shrinks Sudden Death down to MIN_ARENA_SIZE_2V2', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, teamSize: 2, hearts: 1, suddenDeathStart: 2, seed: 1301 });
+  sim.startMatch({ skipDraft: true, teamSize: 2 });
+  sim.setupAimPhase(['verity', 'sword'], ['spider', 'orbital']);
+  assert(sim.teamSize === 2, 'Should stay in 2v2 mode');
+  assert(sim.arenaSize === ARENA_SIZE_2V2 && ARENA_SIZE_2V2 === 740, `Expected 740 arenaSize, got ${sim.arenaSize}`);
+  assert(sim.bounds.right === 740 && sim.bounds.bottom === 740, 'Arena bounds should be 740x740');
+  assert(sim.balls.length === 4, `Expected 4 balls in 2v2, got ${sim.balls.length}`);
+  assert(sim.balls[0].y !== sim.balls[1].y, 'Blue teammates should spawn vertically staggered');
+  sim.launchRound([0.2, -0.2], [Math.PI - 0.2, Math.PI + 0.2]);
+
+  for (let i = 0; i < 60 * 40; i++) {
+    if (sim.phase !== PHASES.FIGHT) {
+      for (const b of sim.balls) b.hp = b.maxHp;
+    }
+    sim.step(FIXED_DT);
+  }
+  assert(sim.suddenDeathActive, 'Sudden Death should activate in 2v2');
+  const width = sim.bounds.right - sim.bounds.left;
+  assert(width < ARENA_SIZE_2V2 && width >= MIN_ARENA_SIZE_2V2 - 0.1, `Unexpected 2v2 shrunk width: ${width}`);
+});
+
+test('2v2 prevents friendly fire, preserves surviving teammate, and tags per-ball sourceBallId', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, teamSize: 2, hearts: 2, seed: 1302 });
+  sim.startMatch({ skipDraft: true, teamSize: 2 });
+  sim.setupAimPhase(['verity', 'cannon'], ['spider', 'mirror']);
+  sim.launchRound([0.1, -0.1], [Math.PI, Math.PI]);
+
+  // Colliding teammates bounce elastically with zero damage
+  const t1a = sim.balls[0];
+  const t1b = sim.balls[1];
+  const hpA = t1a.hp;
+  const hpB = t1b.hp;
+  t1a.x = 220;
+  t1a.y = 300;
+  t1b.x = 240;
+  t1b.y = 300;
+  sim.resolveBallCollisions();
+  assert(t1a.hp === hpA && t1b.hp === hpB, 'Teammates colliding must deal 0 friendly-fire damage');
+
+  // Verify Cannon turret hazard spawned by slot 1 gets sourceBallId === 'cannon' (not slot 0 'verity')
+  for (let i = 0; i < 60 * 3; i++) sim.step(FIXED_DT);
+  const turret = sim.hazards.find((h) => h.kind === 'turret' && h.owner === 1);
+  assert(!turret || turret.sourceBallId === 'cannon', `Expected turret sourceBallId='cannon', got ${turret?.sourceBallId}`);
+
+  // Knock out 1 teammate -> round must continue until BOTH teammates fall
+  const soloVictim = sim.balls.find((b) => b.owner === 1);
+  sim.dealDamage(soloVictim, 999, 2, 'test');
+  sim.step(FIXED_DT);
+  assert(sim.phase === PHASES.FIGHT && sim.hearts[1] === 2, 'Team 1 must keep fighting while 1 teammate survives');
+
+  for (const rem of [...sim.balls.filter((b) => b.owner === 1)]) {
+    sim.dealDamage(rem, 999, 2, 'test');
+  }
+  sim.step(FIXED_DT);
+  assert(sim.phase === PHASES.ROUND_END && sim.hearts[1] === 1 && sim.roundWinner === 2, 'Round ends and 1 heart lost once both teammates fall');
+});
+
+test('P2P 2v2 snapshot protocol preserves teamSize, arenaSize=740, selectedTeams, and slotIndex', () => {
+  const host = new ArenaSimulation({ mode: MODES.ONLINE, teamSize: 2, hearts: 3, seed: 1303 });
+  host.startMatch({ teamSize: 2 });
+  host.setupAimPhase(['mach', 'gravity'], ['titan', 'shield']);
+  host.launchRound([0.15, -0.15], [Math.PI - 0.15, Math.PI + 0.15]);
+  for (let i = 0; i < 20; i++) host.step(FIXED_DT);
+
+  const snap = encodeSnapshot(host, [], { lastId: 0 });
+  assert(snap.teamSize === 2 && snap.arenaSize === ARENA_SIZE_2V2, 'Snapshot must carry 2v2 teamSize and 740 arenaSize');
+  assert(snap.selectedTeams[1][1] === 'gravity' && snap.selectedTeams[2][0] === 'titan', 'Snapshot must carry full selectedTeams');
+
+  const guest = new ArenaSimulation({ mode: MODES.ONLINE, hearts: 3 });
+  applySnapshot(guest, snap);
+  assert(guest.teamSize === 2 && guest.arenaSize === ARENA_SIZE_2V2, 'Guest mirror must resize to 2v2 740 arena');
+  assert(guest.balls.length === 4, `Expected 4 mirrored balls, got ${guest.balls.length}`);
+  assert(guest.balls.some((b) => b.owner === 1 && b.slotIndex === 1 && b.ballId === 'gravity'), 'Guest mirror must preserve slotIndex and teammate ballId');
 });
 
 let spiderWins = 0;
