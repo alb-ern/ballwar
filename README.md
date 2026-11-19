@@ -1,14 +1,14 @@
 # Ball VS Ball — Web Arena Edition
 
-A 1v1 physics arena auto-battler web version inspired by Roblox **Ball VS Ball** (ATYS 3), featuring **48 unlocked iconic balls** (including **Verity Ball**, **Spider Ball**, **Snake Ball**, **Axe Ball**, **Black Spider Ball**, **Bomb Ball**, **Electro King**, **Slime Ball**, **Cell Ball**, and more).
+A 1v1 physics arena auto-battler web version inspired by Roblox **Ball VS Ball** (ATYS 3) and viral physics reels, featuring **100 unlocked iconic contenders** (including **Verity Ball**, **Duplicator Ball**, **Doubler Ball**, **Mach Ball**, **Titan Ball**, **Hydra Ball**, **Mirror Ball**, **Portal Ball**, **Omega Ball**, and more).
 
 ## Features
 
 - **VS Bot (1v1)**: Best-of-3 Hearts matches with 3-card random Drafts (2 free Rerolls + All Balls picker), interactive Lock Aim trajectories, and tactical Bot opponents.
 - **Online 1v1 (WebRTC P2P)**: Serverless PeerJS room codes and shareable `?room=CODE` invite links — Best-of-3 Hearts Draft mode with host-authoritative 60Hz simulation and 30Hz state snapshots. Works over localhost, LAN, Tailscale, or GitHub Pages.
 - **Local 2-Player**: Same-device pass-and-play with secret Drafts and hidden Lock Aim shields.
-- **Sandbox 1v1**: Pick any ball vs any ball directly (including a **Verity vs Spider** preset), configure Hearts & Sudden Death timing, or run 10 instant simulations.
-- **Ball Dex**: Browse all 48 balls filtered by rarity (`Rare`, `Epic`, `Legendary`, `Mythic`, `Exclusive`) or keyword.
+- **Sandbox 1v1**: Pick any ball vs any ball directly (including **Duplicator vs Titan**, **Mach vs Gravity**, and **Verity vs Spider** presets), configure Hearts & Sudden Death timing, or run 10 instant simulations.
+- **Ball Dex**: Browse all 100 balls filtered by rarity (`Rare`, `Epic`, `Legendary`, `Mythic`, `Exclusive`) or keyword.
 - **Zero-Asset Web Audio SFX & Procedural 2D Canvas Art**: Instant play with zero build tools required.
 
 ## Running Locally & Network Play
@@ -36,10 +36,10 @@ Run the headless physics, ability, and P2P protocol test suite with GNOME JavaSc
 gjs -m tests/sim.test.mjs
 ```
 
-Run the re-runnable all-pairs 10-match auto-balancer (keeps 100 HP standard with Cell at 15 HP, nerfs balls beating `>70%` of opponents, buffs weak balls via `dmgMult`, and saves multipliers to `src/sim/balanceTuning.js`):
+Run the re-runnable all-pairs 10-match auto-balancer (keeps 100 HP standard with `Cell` at 15 HP, `Berserker` self-burn at 135 HP, and `Micro` at 80 HP; nerfs balls beating `>70%` of opponents, buffs weak balls via `dmgMult`, and saves multipliers to `src/sim/balanceTuning.js`):
 
 ```bash
-gjs -m scripts/balance.mjs          # Run 1 pass (all 1,128 pairs x 10 matches) & tune
+gjs -m scripts/balance.mjs          # Run 1 pass (all 4,950 pairs x 10 matches) & tune
 gjs -m scripts/balance.mjs --auto   # Iterate automatically up to 15 passes until balanced
 gjs -m scripts/balance.mjs --dry-run # Inspect win rates without writing balanceTuning.js
 gjs -m scripts/balance.mjs --reset  # Reset all ball multipliers to 1.0

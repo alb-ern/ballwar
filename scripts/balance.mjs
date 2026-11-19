@@ -126,6 +126,7 @@ function simulateAllPairs(matchesPerPair, iterIndex) {
           hearts: 1,
           suddenDeathStart: SUDDEN_DEATH_START_SEC,
           seed,
+          headless: true,
         });
         sim.startMatch({ skipDraft: true });
         sim.setupAimPhase(BALL_DEFS[p1Idx].id, BALL_DEFS[p2Idx].id);

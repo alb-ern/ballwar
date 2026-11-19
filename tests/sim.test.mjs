@@ -27,21 +27,23 @@ function test(name, fn) {
 
 const log = typeof print === 'function' ? print : console.log;
 
-test('Roster contains 48 unique balls with valid rarities, handlers, and 100-HP standard', () => {
-  assert(BALL_DEFS.length === 48, `Expected 48 balls, got ${BALL_DEFS.length}`);
+test('Roster contains 100 unique balls with valid rarities, handlers, and 100-HP standard', () => {
+  assert(BALL_DEFS.length === 100, `Expected 100 balls, got ${BALL_DEFS.length}`);
   const seen = new Set();
+  const expectedHp = { cell: 15, berserker: 135, micro: 80 };
+  const contactIds = new Set([
+    'verity', 'cell', 'fibonacci', 'duplicator', 'doubler', 'mach',
+    'titan', 'hydra', 'berserker', 'rocket', 'pacman',
+  ]);
   for (const def of BALL_DEFS) {
     assert(!seen.has(def.id), `Duplicate ball id: ${def.id}`);
     seen.add(def.id);
     assert(RARITY_META[def.rarity], `Invalid rarity on ${def.id}: ${def.rarity}`);
     assert(def.hp > 0 && def.speed > 0 && def.radius > 0, `Invalid stats on ${def.id}`);
-    if (def.id === 'cell') {
-      assert(def.hp === 15, `Cell HP must be 15, got ${def.hp}`);
-    } else {
-      assert(def.hp === 100, `${def.id} HP must be 100, got ${def.hp}`);
-    }
+    const wantHp = expectedHp[def.id] ?? 100;
+    assert(def.hp === wantHp, `${def.id} HP must be ${wantHp}, got ${def.hp}`);
     assert(ABILITY_HANDLERS[def.id], `Missing ability handler for ${def.id}`);
-    if (['verity', 'cell', 'fibonacci'].includes(def.id)) {
+    if (contactIds.has(def.id)) {
       assert(def.contactDmg > 0, `${def.id} should deal contact damage`);
     } else {
       assert(def.contactDmg === 0, `${def.id} should have 0 passive contact damage`);
@@ -179,7 +181,7 @@ test('Sudden Death shrinks arena bounds cleanly down to MIN_ARENA_SIZE', () => {
   assert(width < ARENA_SIZE && width >= MIN_ARENA_SIZE - 0.1, `Unexpected shrunk width: ${width}`);
 });
 
-test('All 48 balls simulate 25s duels without NaN or exceptions', () => {
+test('All 100 balls simulate 25s duels without NaN or exceptions', () => {
   for (let i = 0; i < BALL_DEFS.length; i++) {
     const a = BALL_DEFS[i];
     const b = BALL_DEFS[(i + 7) % BALL_DEFS.length];
@@ -199,6 +201,54 @@ test('All 48 balls simulate 25s duels without NaN or exceptions', () => {
       assert(Number.isFinite(ball.vx) && Number.isFinite(ball.vy), `NaN vel in ${a.id} vs ${b.id}`);
     }
   }
+});
+
+test('Duplicator multiplies exponentially with halved HP (<= 16 cap) and Doubler stacks x2 per bounce', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 1201 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('duplicator', 'doubler');
+  sim.launchRound(0.4, Math.PI - 0.4);
+  const doubler = sim.balls.find((b) => b.ballId === 'doubler');
+  let sawMult2 = false;
+  for (let i = 0; i < 60 * 7; i++) {
+    for (const b of sim.balls) b.hp = Math.max(30, b.hp);
+    sim.step(FIXED_DT);
+    if (doubler.state.mult >= 2) sawMult2 = true;
+  }
+  const dupes = sim.balls.filter((b) => b.ballId === 'duplicator' && b.owner === 1 && b.hp > 0);
+  assert(dupes.length >= 4 && dupes.length <= 16, `Expected 4..16 Duplicators, got ${dupes.length}`);
+  assert(dupes.every((d) => d.radius < 50), 'Split Duplicators should shrink cleanly');
+  assert(sawMult2, 'Doubler should double multiplier on wall bounces');
+});
+
+test('Phoenix rebirths once at 35 HP and Shield reflects enemy projectiles', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 1202 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('phoenix', 'shield');
+  sim.launchRound(0, Math.PI);
+  const ph = sim.balls[0];
+  sim.dealDamage(ph, 200, 2, 'test');
+  assert(ph.hp === 35 && ph.state.reborn === true, `Expected Phoenix rebirth at 35 HP, got hp=${ph.hp}`);
+  sim.dealDamage(ph, 200, 2, 'test');
+  assert(ph.hp === 0, 'Phoenix should only rebirth once per round');
+
+  const sh = sim.balls[1];
+  sh.shieldAngle = 0;
+  sim.addProjectile({
+    kind: 'bullet',
+    owner: 1,
+    x: sh.x + sh.radius + 2,
+    y: sh.y,
+    vx: -400,
+    vy: 0,
+    radius: 8,
+    dmg: 8,
+    bouncesLeft: 1,
+    ttl: 2,
+  });
+  sim.updateProjectiles(FIXED_DT);
+  const refl = sim.projectiles.find((p) => p.kind === 'bullet');
+  assert(refl && refl.owner === 2 && refl.vx > 0, 'Shield should reflect enemy projectile back toward P1');
 });
 
 test('Verity evolves physically larger (48 -> 60 -> 76) and Axe swings 2-ball reach (170px)', () => {
