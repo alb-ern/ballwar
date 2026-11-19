@@ -20,7 +20,7 @@ python3 -m http.server 8080 --bind 0.0.0.0
 ```
 
 - **Localhost**: [http://localhost:8080](http://localhost:8080)
-- **GitHub Pages** (once pushed & enabled on `alb-ern/ballwar`): [https://alb-ern.github.io/ballwar/](https://alb-ern.github.io/ballwar/)
+- **Live GitHub Pages**: [https://alb-ern.github.io/ballwar/](https://alb-ern.github.io/ballwar/)
 
 ## Controls
 
@@ -28,11 +28,20 @@ python3 -m http.server 8080 --bind 0.0.0.0
 - **Lock Aim Phase**: Drag inside the arena, use `A` / `D` or `←` / `→` to adjust angle, and press **LOCK AIM** (`Space` / `Enter`) to launch.
 - **Combat Phase**: Balls bounce and trigger abilities autonomously until one side loses all 3 Hearts!
 
-## Verification
+## Verification & Auto-Balancing
 
 Run the headless physics, ability, and P2P protocol test suite with GNOME JavaScript (`gjs`):
 
 ```bash
 gjs -m tests/sim.test.mjs
+```
+
+Run the re-runnable all-pairs 10-match auto-balancer (nerfs balls beating `>70%` of opponents, buffs weak balls, and saves multipliers to `src/sim/balanceTuning.js`):
+
+```bash
+gjs -m scripts/balance.mjs          # Run 1 pass (all 276 pairs x 10 matches) & tune
+gjs -m scripts/balance.mjs --auto   # Iterate automatically up to 15 passes until balanced
+gjs -m scripts/balance.mjs --dry-run # Inspect win rates without writing balanceTuning.js
+gjs -m scripts/balance.mjs --reset  # Reset all ball multipliers to 1.0
 ```
 
