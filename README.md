@@ -1,0 +1,38 @@
+# Ball VS Ball — Web Arena Edition
+
+A 1v1 physics arena auto-battler web version inspired by Roblox **Ball VS Ball** (ATYS 3), featuring **24 unlocked iconic balls** (including **Verity Ball**, **Spider Ball**, **Shackles Ball**, **Conductor Ball**, **Orbital Ball**, **Laser Ball**, **Vampire Ball**, **Cell Ball**, and more).
+
+## Features
+
+- **VS Bot (1v1)**: Best-of-3 Hearts matches with 3-card random Drafts (2 free Rerolls + All Balls picker), interactive Lock Aim trajectories, and tactical Bot opponents.
+- **Online 1v1 (WebRTC P2P)**: Serverless PeerJS room codes and shareable `?room=CODE` invite links — Best-of-3 Hearts Draft mode with host-authoritative 60Hz simulation and 30Hz state snapshots. Works over localhost, LAN, Tailscale, or GitHub Pages.
+- **Local 2-Player**: Same-device pass-and-play with secret Drafts and hidden Lock Aim shields.
+- **Sandbox 1v1**: Pick any ball vs any ball directly (including a **Verity vs Spider** preset), configure Hearts & Sudden Death timing, or run 10 instant simulations.
+- **Ball Dex**: Browse all 24 balls filtered by rarity (`Rare`, `Epic`, `Legendary`, `Mythic`) or keyword.
+- **Zero-Asset Web Audio SFX & Procedural 2D Canvas Art**: Instant play with zero build tools required.
+
+## Running Locally & Network Play
+
+From `/home/alperen/Documents/project/ballwar`:
+
+```bash
+python3 -m http.server 8080 --bind 0.0.0.0
+```
+
+- **Localhost**: [http://localhost:8080](http://localhost:8080)
+- **GitHub Pages** (once pushed & enabled on `alb-ern/ballwar`): [https://alb-ern.github.io/ballwar/](https://alb-ern.github.io/ballwar/)
+
+## Controls
+
+- **Draft Phase**: Click one of the 3 random ball cards (or use **Reroll** / **All Balls**). In Online 1v1, both players draft simultaneously with a 15s timer.
+- **Lock Aim Phase**: Drag inside the arena, use `A` / `D` or `←` / `→` to adjust angle, and press **LOCK AIM** (`Space` / `Enter`) to launch.
+- **Combat Phase**: Balls bounce and trigger abilities autonomously until one side loses all 3 Hearts!
+
+## Verification
+
+Run the headless physics, ability, and P2P protocol test suite with GNOME JavaScript (`gjs`):
+
+```bash
+gjs -m tests/sim.test.mjs
+```
+

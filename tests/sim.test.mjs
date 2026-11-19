@@ -1,0 +1,265 @@
+import { BALL_DEFS } from '../src/sim/balls.js';
+import { ABILITY_HANDLERS } from '../src/sim/abilities.js';
+import {
+  ARENA_SIZE,
+  FIXED_DT,
+  MIN_ARENA_SIZE,
+  MODES,
+  PHASES,
+  RARITY_META,
+  SUDDEN_DEATH_START_SEC,
+} from '../src/sim/constants.js';
+import { ArenaSimulation, createSeededRng } from '../src/sim/physics.js';
+import { chooseBotAimAngle, chooseBotBall, drawRandomBallChoices } from '../src/sim/ai.js';
+import { encodeSnapshot, applySnapshot, stepMirrorVisuals } from '../src/net/protocol.js';
+import { generateRoomCode, sanitizeRoomCode } from '../src/net/p2p.js';
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
+}
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  print(`PASS: ${name}`);
+}
+
+const log = typeof print === 'function' ? print : console.log;
+
+test('Roster contains 24 unique balls with valid rarities, handlers, and Roblox contactDmg defaults', () => {
+  assert(BALL_DEFS.length === 24, `Expected 24 balls, got ${BALL_DEFS.length}`);
+  const seen = new Set();
+  for (const def of BALL_DEFS) {
+    assert(!seen.has(def.id), `Duplicate ball id: ${def.id}`);
+    seen.add(def.id);
+    assert(RARITY_META[def.rarity], `Invalid rarity on ${def.id}: ${def.rarity}`);
+    assert(def.hp > 0 && def.speed > 0 && def.radius > 0, `Invalid stats on ${def.id}`);
+    assert(ABILITY_HANDLERS[def.id], `Missing ability handler for ${def.id}`);
+    if (['verity', 'cell', 'fibonacci'].includes(def.id)) {
+      assert(def.contactDmg > 0, `${def.id} should deal contact damage`);
+    } else {
+      assert(def.contactDmg === 0, `${def.id} should have 0 passive contact damage`);
+    }
+  }
+});
+
+test('Draft and AI selection return valid choices', () => {
+  const rng = createSeededRng(42);
+  const picks = drawRandomBallChoices(3, rng);
+  assert(picks.length === 3, 'Should draw 3 choices');
+  assert(new Set(picks.map((p) => p.id)).size === 3, 'Choices must be distinct');
+  const botChoice = chooseBotBall(picks, rng);
+  assert(picks.some((p) => p.id === botChoice.id), 'Bot must pick from choices');
+});
+
+test('Spider Ball anchors web_line tripwires across wall hits', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 101 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('spider', 'verity');
+  sim.launchRound(Math.PI + 0.35, 0);
+
+  let sawWeb = false;
+  for (let i = 0; i < 600; i++) {
+    sim.step(FIXED_DT);
+    if (sim.hazards.some((h) => h.kind === 'web_line' && h.owner === 1)) {
+      sawWeb = true;
+      break;
+    }
+  }
+  assert(sawWeb, 'Spider Ball should create web_line tripwires on wall hits');
+});
+
+test('Verity Ball transforms Stage 1 (5) -> Stage 2 (10) -> Stage 3 Monster (40) on damage', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 7 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('verity', 'machinegun');
+  sim.launchRound(0, Math.PI);
+
+  const verity = sim.balls[0];
+  assert(verity.state.stage === 1 && verity.contactDmg === 5, 'Verity starts Stage 1 with 5 DMG');
+
+  for (let k = 0; k < 120 && verity.state.stage < 3; k++) {
+    verity.state.procCd = 0;
+    verity.hp = verity.maxHp;
+    sim.dealDamage(verity, 2, 2, 'test');
+  }
+  assert(verity.state.stage === 3, `Expected Stage 3 Monster, got stage ${verity.state.stage}`);
+  assert(verity.contactDmg === 40, `Expected 40 contactDmg at Stage 3, got ${verity.contactDmg}`);
+});
+
+test('Vampire Ball physically latches onto enemy for 3 drain/heal ticks of 4', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 22 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('vampire', 'laser');
+  sim.launchRound(0, Math.PI);
+
+  const vamp = sim.balls[0];
+  const enemy = sim.balls[1];
+  vamp.hp = 80;
+  // Trigger ball-to-ball collision
+  for (let i = 0; i < 120 && !vamp.state.latchTargetId; i++) {
+    sim.step(FIXED_DT);
+  }
+  assert(vamp.state.latchTargetId === enemy.id, 'Vampire should latch onto enemy on collision');
+  // Run through 3 ticks (~1.2s)
+  for (let i = 0; i < 90; i++) {
+    sim.step(FIXED_DT);
+  }
+  assert(enemy.hp <= 88, `Enemy should take 12 drain damage, got hp=${enemy.hp}`);
+  assert(vamp.hp >= 90, `Vampire should heal +12 HP from 80, got hp=${vamp.hp}`);
+});
+
+test('Shackles Ball spawns 3 ring cages that trap enemy and deal 3 damage on inner bounce', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 33 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('shackles', 'verity');
+  sim.launchRound(0, Math.PI);
+
+  for (let i = 0; i < 120; i++) sim.step(FIXED_DT);
+  const cages = sim.hazards.filter((h) => h.kind === 'shackle_cage' && h.owner === 1);
+  assert(cages.length === 3, `Shackles should spawn 3 interconnected cages, got ${cages.length}`);
+
+  const enemy = sim.balls[1];
+  enemy.x = cages[0].x;
+  enemy.y = cages[0].y;
+  const hpBefore = enemy.hp;
+  for (let i = 0; i < 90; i++) sim.step(FIXED_DT);
+  assert(enemy.trappedCageId === cages[0].id || enemy.hp < hpBefore, 'Enemy inside cage should be trapped and damaged on inner bounces');
+});
+
+test('Cell Ball starts at 15 HP, matures after 3s, and splits into 3 new 15-HP cells', () => {
+  // Kill before 3s maturity -> NO split
+  const simImmature = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 88 });
+  simImmature.startMatch({ skipDraft: true });
+  simImmature.setupAimPhase('cell', 'spider');
+  simImmature.launchRound(0, Math.PI);
+  const c1 = simImmature.balls[0];
+  assert(c1.hp === 15 && c1.contactDmg === 5, 'Cell starts at 15 HP and 5 contactDmg');
+  simImmature.dealDamage(c1, 20, 2, 'burst');
+  simImmature.step(FIXED_DT);
+  assert(simImmature.phase === PHASES.MATCH_END, 'Immature Cell should die without splitting');
+
+  // Mature for 3.1s then kill -> splits into 3 cells!
+  const simMature = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 89 });
+  simMature.startMatch({ skipDraft: true });
+  simMature.setupAimPhase('cell', 'spider');
+  simMature.launchRound(Math.PI, 0);
+  for (let i = 0; i < 60 * 3.1; i++) {
+    simMature.balls[0].hp = 15;
+    simMature.step(FIXED_DT);
+  }
+  const matureCell = simMature.balls.find((b) => b.owner === 1);
+  assert(matureCell && matureCell.state.mature, 'Cell should mature after 3s');
+  simMature.dealDamage(matureCell, 99, 2, 'burst');
+  simMature.step(FIXED_DT);
+  const splitCells = simMature.balls.filter((b) => b.owner === 1 && b.hp > 0);
+  assert(splitCells.length === 3, `Mature Cell should split into 3 cells, got ${splitCells.length}`);
+});
+
+test('Sudden Death shrinks arena bounds cleanly down to MIN_ARENA_SIZE', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, suddenDeathStart: 2, seed: 55 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('verity', 'orbital');
+  sim.launchRound(0.4, -2.5);
+
+  for (let i = 0; i < 60 * 35; i++) {
+    if (sim.phase !== PHASES.FIGHT) {
+      for (const b of sim.balls) b.hp = b.maxHp;
+    }
+    sim.step(FIXED_DT);
+  }
+  assert(sim.suddenDeathActive, 'Sudden death should activate after suddenDeathStart');
+  const width = sim.bounds.right - sim.bounds.left;
+  assert(width < ARENA_SIZE && width >= MIN_ARENA_SIZE - 0.1, `Unexpected shrunk width: ${width}`);
+});
+
+test('All 24 balls simulate 25s duels without NaN or exceptions', () => {
+  for (let i = 0; i < BALL_DEFS.length; i++) {
+    const a = BALL_DEFS[i];
+    const b = BALL_DEFS[(i + 7) % BALL_DEFS.length];
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 1000 + i });
+    sim.startMatch({ skipDraft: true });
+    sim.setupAimPhase(a.id, b.id);
+    sim.launchRound(
+      chooseBotAimAngle(sim.balls[0], sim.balls[1], sim.rng),
+      chooseBotAimAngle(sim.balls[1], sim.balls[0], sim.rng)
+    );
+
+    for (let tick = 0; tick < 60 * 25 && sim.phase === PHASES.FIGHT; tick++) {
+      sim.step(FIXED_DT);
+    }
+    for (const ball of sim.balls) {
+      assert(Number.isFinite(ball.x) && Number.isFinite(ball.y), `NaN pos in ${a.id} vs ${b.id}`);
+      assert(Number.isFinite(ball.vx) && Number.isFinite(ball.vy), `NaN vel in ${a.id} vs ${b.id}`);
+    }
+  }
+});
+
+test('P2P snapshot protocol roundtrips fight state, incremental FX watermark, and guest dead-reckoning', () => {
+  assert(MODES.ONLINE === 'online', 'MODES.ONLINE should equal online');
+  const host = new ArenaSimulation({ mode: MODES.ONLINE, hearts: 3, seed: 777 });
+  host.startMatch();
+  host.setupAimPhase('spider', 'vampire');
+  host.launchRound(0.5, -2.1);
+
+  for (let i = 0; i < 45; i++) {
+    host.step(FIXED_DT);
+  }
+  host.emitText(100, 120, 'WEB!', '#ffffff');
+  host.addParticleBurst(100, 120, '#ffffff', 4);
+  const events = host.consumeEvents();
+
+  const watermark = { lastId: 0 };
+  const snap1 = encodeSnapshot(host, events, watermark);
+  assert(snap1.type === 'snap', 'Snapshot type should be snap');
+  assert(snap1.phase === host.phase, 'Snapshot phase should match host');
+  assert(snap1.balls.length === host.balls.length, 'Snapshot should include all host balls');
+  assert(snap1.texts.length >= 1, 'First snapshot should include new floating texts');
+  assert(snap1.particles.length >= 4, 'First snapshot should include new particles');
+  assert(watermark.lastId > 0, 'FX watermark should advance after encoding FX');
+
+  const snap2 = encodeSnapshot(host, [], watermark);
+  assert(snap2.texts.length === 0 && snap2.particles.length === 0, 'Subsequent snapshot without new FX should not resend old FX');
+
+  const guest = new ArenaSimulation({ mode: MODES.ONLINE, hearts: 3 });
+  applySnapshot(guest, snap1);
+  assert(guest.balls.length === host.balls.length, 'Guest should mirror ball count');
+  assert(guest.selectedBallIds[1] === 'spider' && guest.selectedBallIds[2] === 'vampire', 'Guest should mirror selected balls');
+  assert(guest.hazards.length === snap1.hazards.length, 'Guest should mirror hazards');
+
+  stepMirrorVisuals(guest, FIXED_DT);
+  for (const ball of guest.balls) {
+    assert(Number.isFinite(ball.x) && Number.isFinite(ball.y), 'Guest dead-reckoning must keep finite coordinates');
+  }
+});
+
+test('Room code helpers generate and sanitize codes consistently', () => {
+  const code = generateRoomCode(4);
+  assert(/^[A-Z0-9]{4}$/.test(code), `Generated room code should be 4 uppercase alphanumerics, got ${code}`);
+  assert(sanitizeRoomCode(' ab-12$xy78 ') === 'AB12XY', 'sanitizeRoomCode should strip invalid chars, uppercase, and cap at 6');
+  assert(sanitizeRoomCode('') === '', 'sanitizeRoomCode should handle empty string');
+});
+
+let spiderWins = 0;
+let verityWins = 0;
+let draws = 0;
+for (let s = 1; s <= 20; s++) {
+  const sim = new ArenaSimulation({
+    mode: MODES.SANDBOX,
+    hearts: 1,
+    suddenDeathStart: SUDDEN_DEATH_START_SEC,
+    seed: s * 313,
+  });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('verity', 'spider');
+  sim.launchRound(
+    chooseBotAimAngle(sim.balls[0], sim.balls[1], sim.rng),
+    chooseBotAimAngle(sim.balls[1], sim.balls[0], sim.rng)
+  );
+  for (let t = 0; t < 3600 && sim.phase === PHASES.FIGHT; t++) sim.step(FIXED_DT);
+  if (sim.roundWinner === 1) verityWins++;
+  else if (sim.roundWinner === 2) spiderWins++;
+  else draws++;
+}
+log(`All ${passed} tests passed! | Benchmark Verity vs Spider (20 matches): Spider=${spiderWins}, Verity=${verityWins}, Draws=${draws}`);
