@@ -27,14 +27,19 @@ function test(name, fn) {
 
 const log = typeof print === 'function' ? print : console.log;
 
-test('Roster contains 24 unique balls with valid rarities, handlers, and Roblox contactDmg defaults', () => {
-  assert(BALL_DEFS.length === 24, `Expected 24 balls, got ${BALL_DEFS.length}`);
+test('Roster contains 48 unique balls with valid rarities, handlers, and 100-HP standard', () => {
+  assert(BALL_DEFS.length === 48, `Expected 48 balls, got ${BALL_DEFS.length}`);
   const seen = new Set();
   for (const def of BALL_DEFS) {
     assert(!seen.has(def.id), `Duplicate ball id: ${def.id}`);
     seen.add(def.id);
     assert(RARITY_META[def.rarity], `Invalid rarity on ${def.id}: ${def.rarity}`);
     assert(def.hp > 0 && def.speed > 0 && def.radius > 0, `Invalid stats on ${def.id}`);
+    if (def.id === 'cell') {
+      assert(def.hp === 15, `Cell HP must be 15, got ${def.hp}`);
+    } else {
+      assert(def.hp === 100, `${def.id} HP must be 100, got ${def.hp}`);
+    }
     assert(ABILITY_HANDLERS[def.id], `Missing ability handler for ${def.id}`);
     if (['verity', 'cell', 'fibonacci'].includes(def.id)) {
       assert(def.contactDmg > 0, `${def.id} should deal contact damage`);
@@ -174,7 +179,7 @@ test('Sudden Death shrinks arena bounds cleanly down to MIN_ARENA_SIZE', () => {
   assert(width < ARENA_SIZE && width >= MIN_ARENA_SIZE - 0.1, `Unexpected shrunk width: ${width}`);
 });
 
-test('All 24 balls simulate 25s duels without NaN or exceptions', () => {
+test('All 48 balls simulate 25s duels without NaN or exceptions', () => {
   for (let i = 0; i < BALL_DEFS.length; i++) {
     const a = BALL_DEFS[i];
     const b = BALL_DEFS[(i + 7) % BALL_DEFS.length];
@@ -194,6 +199,46 @@ test('All 24 balls simulate 25s duels without NaN or exceptions', () => {
       assert(Number.isFinite(ball.vx) && Number.isFinite(ball.vy), `NaN vel in ${a.id} vs ${b.id}`);
     }
   }
+});
+
+test('Verity evolves physically larger (48 -> 60 -> 76) and Axe swings 2-ball reach (170px)', () => {
+  const simV = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 901 });
+  simV.startMatch({ skipDraft: true });
+  simV.setupAimPhase('verity', 'axe');
+  simV.launchRound(0, Math.PI);
+  const verity = simV.balls[0];
+  assert(verity.radius === 48, `Expected initial Verity radius 48, got ${verity.radius}`);
+  for (let k = 0; k < 120 && verity.state.stage < 2; k++) {
+    verity.state.procCd = 0;
+    verity.hp = verity.maxHp;
+    simV.dealDamage(verity, 2, 2, 'test');
+  }
+  assert(verity.state.stage === 2 && verity.radius === 60, `Expected Stage 2 radius 60, got ${verity.radius} (stage ${verity.state.stage})`);
+  for (let k = 0; k < 120 && verity.state.stage < 3; k++) {
+    verity.state.procCd = 0;
+    verity.hp = verity.maxHp;
+    simV.dealDamage(verity, 2, 2, 'test');
+  }
+  assert(verity.state.stage === 3 && verity.radius === 76, `Expected Stage 3 radius 76, got ${verity.radius} (stage ${verity.state.stage})`);
+
+  const axeHelper = simV.helpers.find((h) => h.kind === 'axe');
+  assert(axeHelper && axeHelper.orbitRadius === 170, `Expected Axe orbitRadius 170, got ${axeHelper?.orbitRadius}`);
+});
+
+test('Snake builds thick tail segments and Slime splits into mini slimes on defeat', () => {
+  const simS = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 902 });
+  simS.startMatch({ skipDraft: true });
+  simS.setupAimPhase('snake', 'slime');
+  simS.launchRound(0.4, Math.PI - 0.4);
+  for (let i = 0; i < 90; i++) simS.step(FIXED_DT);
+  const snake = simS.balls.find((b) => b.ballId === 'snake');
+  assert(snake && Array.isArray(snake.tail) && snake.tail.length >= 5, 'Snake should trail thick tail segments');
+
+  const slime = simS.balls.find((b) => b.ballId === 'slime');
+  assert(slime, 'Slime should exist');
+  simS.dealDamage(slime, slime.hp + 5, 1, 'test');
+  const miniSlimes = simS.balls.filter((b) => b.ballId === 'slime' && b.owner === 2 && b.hp > 0);
+  assert(miniSlimes.length === 2, `Expected Slime to split into 2 mini slimes, got ${miniSlimes.length}`);
 });
 
 test('P2P snapshot protocol roundtrips fight state, incremental FX watermark, and guest dead-reckoning', () => {
