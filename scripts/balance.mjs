@@ -196,38 +196,32 @@ function applyAdjustments(rows, opts, prevActionMap) {
       BALANCE_TUNING[r.id] = { ...t };
     }
     const entry = BALANCE_TUNING[r.id];
+    // Keep all base HPs at 100 (Cell at 15) and cooldown rates intact; balance via damage only
+    entry.hpMult = 1;
+    entry.rateMult = 1;
 
     const isOverpowered = r.oppBeatShare > opts.nerfThreshold;
     const isUnderpowered =
       r.oppBeatShare < opts.buffThreshold || r.matchWinRate < opts.buffMatchWinFloor;
 
     const prevAct = prevActionMap.get(r.id);
+    const minDmg = r.id === 'vampire' ? 1 : 0.45;
 
     if (isOverpowered) {
       const damp = prevAct === 'BUFF' ? 0.55 : 1.0;
       const excess = clamp(r.oppBeatShare - 0.55, 0.04, 0.45) * damp;
-      const hpNext = r.id === 'cell' ? 1 : clamp(entry.hpMult * (1 - 0.14 * excess), 0.65, 1.55);
-      const minDmg = r.id === 'vampire' ? 1 : 0.60;
-      const dmgNext = clamp(entry.dmgMult * (1 - 0.16 * excess), minDmg, 1.75);
-      const minRate = r.id === 'cell' ? 1 : 0.65;
-      const rateNext = clamp(entry.rateMult * (1 - 0.14 * excess), minRate, 1.85);
+      const dmgNext = clamp(entry.dmgMult * (1 - 0.34 * excess), minDmg, 2.25);
 
-      entry.hpMult = round3(hpNext);
       entry.dmgMult = round3(dmgNext);
-      entry.rateMult = round3(rateNext);
       nerfed++;
       actions.set(r.id, 'NERF');
     } else if (isUnderpowered) {
       const damp = prevAct === 'NERF' ? 0.55 : 1.0;
       const floorGap = 0.50 - Math.min(r.oppBeatShare, r.matchWinRate);
       const deficit = clamp(floorGap, 0.05, 0.45) * damp;
-      const hpNext = r.id === 'cell' ? 1 : clamp(entry.hpMult * (1 + 0.16 * deficit), 0.65, 1.55);
-      const dmgNext = clamp(entry.dmgMult * (1 + 0.20 * deficit), 0.60, 1.75);
-      const rateNext = clamp(entry.rateMult * (1 + 0.18 * deficit), 0.65, 1.85);
+      const dmgNext = clamp(entry.dmgMult * (1 + 0.38 * deficit), minDmg, 2.25);
 
-      entry.hpMult = round3(hpNext);
       entry.dmgMult = round3(dmgNext);
-      entry.rateMult = round3(rateNext);
       buffed++;
       actions.set(r.id, 'BUFF');
     } else {
