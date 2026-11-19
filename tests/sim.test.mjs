@@ -30,9 +30,10 @@ function test(name, fn) {
 const log = typeof print === 'function' ? print : console.log;
 
 test('Roster contains 100 unique balls with valid rarities, handlers, and 100-HP standard', () => {
+  assert(SUDDEN_DEATH_START_SEC === 30, `Expected SUDDEN_DEATH_START_SEC === 30, got ${SUDDEN_DEATH_START_SEC}`);
   assert(BALL_DEFS.length === 100, `Expected 100 balls, got ${BALL_DEFS.length}`);
   const seen = new Set();
-  const expectedHp = { cell: 15, berserker: 135, micro: 80 };
+  const expectedHp = { cell: 15, berserker: 135, micro: 70 };
   const contactIds = new Set([
     'verity', 'cell', 'fibonacci', 'duplicator', 'doubler', 'mach',
     'titan', 'hydra', 'berserker', 'rocket', 'pacman',
