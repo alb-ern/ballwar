@@ -123,6 +123,16 @@ export const BALANCE_TUNING = {
   aura: { hpMult: 1, dmgMult: 0.63, rateMult: 1.271 },
   gemini: { hpMult: 1, dmgMult: 0.57, rateMult: 0.845 },
   brainrot: { hpMult: 1, dmgMult: 0.715, rateMult: 0.953 },
+  palestine: { hpMult: 1, dmgMult: 0.669, rateMult: 0.82 },
+  pord: { hpMult: 1, dmgMult: 0.72, rateMult: 0.851 },
+  pleccative: { hpMult: 1, dmgMult: 0.815, rateMult: 0.94 },
+  jupiter2011: { hpMult: 1, dmgMult: 0.86, rateMult: 0.96 },
+  turkey: { hpMult: 1, dmgMult: 1.182, rateMult: 1.067 },
+  usa: { hpMult: 1, dmgMult: 1, rateMult: 1 },
+  china: { hpMult: 1, dmgMult: 0.72, rateMult: 0.834 },
+  russia: { hpMult: 1, dmgMult: 0.72, rateMult: 0.856 },
+  hydrogenbaby: { hpMult: 1, dmgMult: 0.542, rateMult: 0.749 },
+  coughingbomb: { hpMult: 1, dmgMult: 0.589, rateMult: 0.781 },
 };
 
 export function getBallTuning(ballId) {

@@ -1314,4 +1314,599 @@ export const MEME_ABILITY_HANDLERS = {
       }
     },
   },
+
+  /** 121. Palestine Ball: Olive shield orbiters, slingshot stone retaliation & healing olive drops. */
+  palestine: {
+    onInit(sim, ball) {
+      ball.state = { retalCd: 0, wallCount: 0, fireTimer: 1.5 };
+      for (let i = 0; i < 2; i++) {
+        sim.addHelper({
+          kind: 'blade',
+          owner: ball.owner,
+          parentId: ball.id,
+          orbitAngle: i * Math.PI,
+          orbitRadius: ball.radius + 28,
+          angularSpeed: 4.2,
+          hitRadius: 17,
+          hitCd: 0.45,
+          dmg: 4.5,
+          knockback: 140,
+          x: ball.x,
+          y: ball.y,
+          hitCooldowns: {},
+        });
+      }
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.retalCd = Math.max(0, ball.state.retalCd - dt);
+      ball.state.fireTimer -= dt;
+      if (ball.state.fireTimer <= 0) {
+        ball.state.fireTimer = 1.65;
+        const a = aimAngleToEnemy(sim, ball, 0.08);
+        sim.addProjectile({
+          kind: 'orb',
+          owner: ball.owner,
+          x: ball.x + Math.cos(a) * (ball.radius + 8),
+          y: ball.y + Math.sin(a) * (ball.radius + 8),
+          vx: Math.cos(a) * 510,
+          vy: Math.sin(a) * 510,
+          radius: 10,
+          dmg: 5.5,
+          bouncesLeft: 2,
+          ttl: 2.0,
+          color: '#16a34a',
+        });
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+    onTakeDamage(sim, ball, amount) {
+      if (amount <= 0 || ball.hp <= 0 || ball.state.retalCd > 0) return;
+      ball.state.retalCd = 0.7;
+      const a = aimAngleToEnemy(sim, ball, 0.06);
+      for (const off of [-0.14, 0.14]) {
+        sim.addProjectile({
+          kind: 'orb',
+          owner: ball.owner,
+          x: ball.x + Math.cos(a + off) * (ball.radius + 6),
+          y: ball.y + Math.sin(a + off) * (ball.radius + 6),
+          vx: Math.cos(a + off) * 540,
+          vy: Math.sin(a + off) * 540,
+          radius: 9,
+          dmg: 4.5,
+          bouncesLeft: 1,
+          ttl: 1.7,
+          color: '#dc2626',
+        });
+      }
+      sim.emitText(ball.x, ball.y - ball.radius - 10, 'STEADFAST!', '#4ade80');
+    },
+    onWallHit(sim, ball) {
+      ball.state.wallCount += 1;
+      if (ball.state.wallCount % 3 === 0) {
+        sim.healBall(ball, 3);
+        sim.emitText(ball.x, ball.y - ball.radius - 10, 'OLIVE +3!', '#4ade80');
+      }
+    },
+  },
+
+  /** 122. Pord Ball: Cycles HOT, COLD, and PORD (the viral 3rd green temperature)! */
+  pord: {
+    onInit(sim, ball) {
+      ball.state = { timer: 0.9, mode: 0 };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.45;
+        const m = ball.state.mode % 3;
+        ball.state.mode += 1;
+        const a = aimAngleToEnemy(sim, ball, 0.05);
+        if (m === 0) {
+          // HOT
+          for (const off of [-0.24, 0, 0.24]) {
+            sim.addProjectile({
+              kind: 'plasma',
+              owner: ball.owner,
+              x: ball.x + Math.cos(a + off) * (ball.radius + 6),
+              y: ball.y + Math.sin(a + off) * (ball.radius + 6),
+              vx: Math.cos(a + off) * 470,
+              vy: Math.sin(a + off) * 470,
+              radius: 10,
+              dmg: 5,
+              bouncesLeft: 1,
+              ttl: 1.7,
+              color: '#ef4444',
+            });
+          }
+          sim.emitText(ball.x, ball.y - ball.radius - 10, 'HOT!', '#ef4444');
+        } else if (m === 1) {
+          // COLD
+          const foe = sim.getClosestEnemy(ball);
+          if (foe) sim.applyChill(foe, 1, ball.owner);
+          sim.addHazard(
+            {
+              kind: 'ring_wave',
+              variant: 'frost',
+              owner: ball.owner,
+              x: ball.x,
+              y: ball.y,
+              currentRadius: ball.radius,
+              expandSpeed: 320,
+              dmg: 6,
+              knockback: 180,
+              ttl: 0.65,
+            },
+            3
+          );
+          sim.emitText(ball.x, ball.y - ball.radius - 10, 'COLD!', '#38bdf8');
+        } else {
+          // PORD — the secret 3rd green temperature!
+          const foe = sim.getClosestEnemy(ball);
+          const pos = foe ? clampPos(sim, foe.x, foe.y, 60) : clampPos(sim, ball.x, ball.y, 60);
+          sim.addHazard(
+            {
+              kind: 'red_zone',
+              variant: 'acid',
+              owner: ball.owner,
+              x: pos.x,
+              y: pos.y,
+              radius: 68,
+              growRate: 10,
+              maxRadius: 96,
+              dmg: 3.5,
+              poisonTicks: 2,
+              slowDuration: 0.5,
+              tickRate: 0.5,
+              ttl: 4.5,
+              tickTimers: {},
+            },
+            2
+          );
+          sim.healBall(ball, 3);
+          if (foe) {
+            const ang = Math.atan2(foe.vy, foe.vx) + (sim.rng() < 0.5 ? 0.85 : -0.85);
+            const sp = Math.hypot(foe.vx, foe.vy) || 320;
+            foe.vx = Math.cos(ang) * sp;
+            foe.vy = Math.sin(ang) * sp;
+          }
+          sim.emitText(ball.x, ball.y - ball.radius - 12, 'PORD!! (3RD TEMP)', '#4ade80');
+        }
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+  },
+
+  /** 123. Pleccative Ball: 3-way Y-axis number line (+, -, |) & 120-deg Y-Laser Cross! */
+  pleccative: {
+    onInit(sim, ball) {
+      ball.state = { timer: 0.9, casts: 0 };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.4;
+        ball.state.casts += 1;
+        const base = aimAngleToEnemy(sim, ball, 0.04);
+
+        if (ball.state.casts % 3 === 0) {
+          // 120-degree Y-shaped Pleccative laser cross!
+          for (let k = 0; k < 3; k++) {
+            const a = base + (k * Math.PI * 2) / 3;
+            const dx = Math.cos(a);
+            const dy = Math.sin(a);
+            sim.addHazard(
+              {
+                kind: 'plasma_blast',
+                variant: 'ray',
+                owner: ball.owner,
+                x1: ball.x,
+                y1: ball.y,
+                x2: ball.x + dx * 860,
+                y2: ball.y + dy * 860,
+                dx,
+                dy,
+                dmg: 8,
+                hitIds: {},
+                ttl: 0.22,
+              },
+              3
+            );
+          }
+          sim.emitText(ball.x, ball.y - ball.radius - 12, `|${ball.state.casts} + 4 = ???`, '#e879f9');
+          sim.emitEvent('ability', { kind: 'beamFire', owner: ball.owner });
+        } else {
+          // 3-way Y-branch bolts: +, -, and | (Pleccative)
+          const colors = ['#38bdf8', '#f43f5e', '#e879f9'];
+          const offsets = [-0.28, 0.28, 0];
+          for (let i = 0; i < 3; i++) {
+            const a = base + offsets[i];
+            sim.addProjectile({
+              kind: 'plasma',
+              owner: ball.owner,
+              x: ball.x + Math.cos(a) * (ball.radius + 8),
+              y: ball.y + Math.sin(a) * (ball.radius + 8),
+              vx: Math.cos(a) * 485,
+              vy: Math.sin(a) * 485,
+              radius: 10,
+              dmg: i === 2 ? 6.5 : 4.5,
+              knockback: i === 0 ? 180 : 60,
+              bouncesLeft: i === 2 ? 2 : 1,
+              ttl: 1.85,
+              color: colors[i],
+            });
+          }
+          sim.emitText(ball.x, ball.y - ball.radius - 10, `|${ball.state.casts} PLECCATIVE!`, '#22d3ee');
+          sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+        }
+      }
+    },
+  },
+
+  /** 124. Jupiter 2011 Ball: Homing floating alien "Keis" (Keys) + Europa Gravity Anomalies! */
+  jupiter2011: {
+    onInit(sim, ball) {
+      ball.state = { timer: 0.85, cycle: 0 };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.45;
+        ball.state.cycle += 1;
+        const a = aimAngleToEnemy(sim, ball, 0.12);
+        // Homing floating alien "Keis"
+        for (const off of [-0.22, 0.22]) {
+          sim.addProjectile({
+            kind: 'dart',
+            owner: ball.owner,
+            x: ball.x + Math.cos(a + off) * (ball.radius + 8),
+            y: ball.y + Math.sin(a + off) * (ball.radius + 8),
+            vx: Math.cos(a + off) * 390,
+            vy: Math.sin(a + off) * 390,
+            radius: 10,
+            dmg: 5.5,
+            homing: 3.1,
+            bouncesLeft: 1,
+            ttl: 2.3,
+            color: '#fde047',
+          });
+        }
+        if (ball.state.cycle % 3 === 0) {
+          const foe = sim.getClosestEnemy(ball);
+          const pos = foe ? clampPos(sim, foe.x, foe.y, 70) : clampPos(sim, ball.x, ball.y, 70);
+          sim.addHazard(
+            {
+              kind: 'red_zone',
+              variant: 'gravity',
+              owner: ball.owner,
+              x: pos.x,
+              y: pos.y,
+              radius: 82,
+              dmg: 3,
+              pullForce: 260,
+              tickRate: 0.55,
+              ttl: 3.8,
+              tickTimers: {},
+            },
+            2
+          );
+          sim.emitText(ball.x, ball.y - ball.radius - 12, '2011 EUROPA LOG!', '#f59e0b');
+        } else {
+          sim.emitText(ball.x, ball.y - ball.radius - 10, 'THE KEIS!!', '#fde047');
+        }
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+  },
+
+  /** 125. Turkey Ball: Orbiting Crescent blade, homing Bayraktar missiles & Turkish Çay heals! */
+  turkey: {
+    onInit(sim, ball) {
+      ball.state = { timer: 1.0, wallCount: 0 };
+      sim.addHelper({
+        kind: 'blade',
+        owner: ball.owner,
+        parentId: ball.id,
+        orbitAngle: 0,
+        orbitRadius: ball.radius + 36,
+        angularSpeed: 4.6,
+        hitRadius: 20,
+        hitCd: 0.42,
+        dmg: 5.5,
+        knockback: 160,
+        x: ball.x,
+        y: ball.y,
+        hitCooldowns: {},
+      });
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.7;
+        const a = aimAngleToEnemy(sim, ball, 0.06);
+        sim.addProjectile({
+          kind: 'missile',
+          owner: ball.owner,
+          x: ball.x + Math.cos(a) * (ball.radius + 10),
+          y: ball.y + Math.sin(a) * (ball.radius + 10),
+          vx: Math.cos(a) * 440,
+          vy: Math.sin(a) * 440,
+          radius: 11,
+          dmg: 6.5,
+          homing: 2.3,
+          bouncesLeft: 1,
+          ttl: 2.2,
+          color: '#ef4444',
+        });
+        sim.emitText(ball.x, ball.y - ball.radius - 10, 'BAYRAKTAR!', '#f8fafc');
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+    onWallHit(sim, ball) {
+      ball.state.wallCount += 1;
+      if (ball.state.wallCount % 3 === 0) {
+        sim.healBall(ball, 3);
+        sim.emitText(ball.x, ball.y - ball.radius - 10, 'ÇAY +3!', '#fca5a5');
+      }
+    },
+  },
+
+  /** 126. USA Ball: Twin star-spangled missiles & Eagle Airstrike bombardments! */
+  usa: {
+    onInit(sim, ball) {
+      ball.state = { timer: 0.9, volley: 0 };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.55;
+        ball.state.volley += 1;
+        const a = aimAngleToEnemy(sim, ball, 0.05);
+        for (const off of [-0.14, 0.14]) {
+          sim.addProjectile({
+            kind: 'missile',
+            owner: ball.owner,
+            x: ball.x + Math.cos(a + off) * (ball.radius + 8),
+            y: ball.y + Math.sin(a + off) * (ball.radius + 8),
+            vx: Math.cos(a + off) * 480,
+            vy: Math.sin(a + off) * 480,
+            radius: 10,
+            dmg: 5.5,
+            homing: 1.5,
+            bouncesLeft: 1,
+            ttl: 2.0,
+            color: off < 0 ? '#3b82f6' : '#ef4444',
+          });
+        }
+        if (ball.state.volley % 2 === 0) {
+          const foe = sim.getClosestEnemy(ball);
+          const pos = foe ? clampPos(sim, foe.x + foe.vx * 0.25, foe.y + foe.vy * 0.25, 65) : clampPos(sim, ball.x, ball.y, 65);
+          sim.addHazard(
+            {
+              kind: 'explosion_telegraph',
+              owner: ball.owner,
+              x: pos.x,
+              y: pos.y,
+              radius: 78,
+              delay: 0.72,
+              maxDelay: 0.72,
+              dmg: 10,
+              knockback: 230,
+              ttl: 1.1,
+            },
+            2
+          );
+          sim.emitText(ball.x, ball.y - ball.radius - 12, 'EAGLE STRIKE!', '#60a5fa');
+        } else {
+          sim.emitText(ball.x, ball.y - ball.radius - 10, 'FREEDOM!', '#f8fafc');
+        }
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+  },
+
+  /** 127. China Ball: Great Wall tripwire barriers on wall hits & Lunar Dragon Firework volleys! */
+  china: {
+    onInit(sim, ball) {
+      ball.state = { timer: 1.0, lastAnchor: null };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.65;
+        const a = aimAngleToEnemy(sim, ball, 0.08);
+        for (const off of [-0.25, 0, 0.25]) {
+          sim.addProjectile({
+            kind: 'plasma',
+            owner: ball.owner,
+            x: ball.x + Math.cos(a + off) * (ball.radius + 8),
+            y: ball.y + Math.sin(a + off) * (ball.radius + 8),
+            vx: Math.cos(a + off) * 465,
+            vy: Math.sin(a + off) * 465,
+            radius: 10,
+            dmg: 4.5,
+            bouncesLeft: 2,
+            ttl: 1.9,
+            color: off === 0 ? '#facc15' : '#ef4444',
+          });
+        }
+        sim.emitText(ball.x, ball.y - ball.radius - 10, '+1000 CREDIT!', '#facc15');
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+    onWallHit(sim, ball, hit) {
+      const cur = { x: hit.x, y: hit.y };
+      const prev = ball.state.lastAnchor;
+      ball.state.lastAnchor = cur;
+      if (prev && Math.hypot(cur.x - prev.x, cur.y - prev.y) >= 80) {
+        sim.addHazard(
+          {
+            kind: 'web_line',
+            variant: 'normal',
+            owner: ball.owner,
+            x1: prev.x,
+            y1: prev.y,
+            x2: cur.x,
+            y2: cur.y,
+            dmg: 6,
+            ttl: 7.5,
+          },
+          5
+        );
+        sim.emitText(ball.x, ball.y - ball.radius - 10, 'GREAT WALL!', '#facc15');
+      }
+    },
+  },
+
+  /** 128. Russia Ball: General Winter frost zones + Katyusha 3-rocket salvos! */
+  russia: {
+    onInit(sim, ball) {
+      ball.state = { timer: 0.95, cycle: 0 };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.6;
+        ball.state.cycle += 1;
+        const a = aimAngleToEnemy(sim, ball, 0.06);
+        for (const off of [-0.22, 0, 0.22]) {
+          sim.addProjectile({
+            kind: 'missile',
+            owner: ball.owner,
+            x: ball.x + Math.cos(a + off) * (ball.radius + 8),
+            y: ball.y + Math.sin(a + off) * (ball.radius + 8),
+            vx: Math.cos(a + off) * 460,
+            vy: Math.sin(a + off) * 460,
+            radius: 10,
+            dmg: 4.5,
+            bouncesLeft: 1,
+            ttl: 1.9,
+            color: off === 0 ? '#ef4444' : '#60a5fa',
+          });
+        }
+        if (ball.state.cycle % 2 === 0) {
+          const foe = sim.getClosestEnemy(ball);
+          const pos = foe ? clampPos(sim, foe.x, foe.y, 65) : clampPos(sim, ball.x, ball.y, 65);
+          sim.addHazard(
+            {
+              kind: 'red_zone',
+              variant: 'potion_freeze',
+              owner: ball.owner,
+              x: pos.x,
+              y: pos.y,
+              radius: 72,
+              dmg: 2.5,
+              slowDuration: 0.75,
+              tickRate: 0.5,
+              ttl: 4.6,
+              tickTimers: {},
+            },
+            2
+          );
+          sim.emitText(ball.x, ball.y - ball.radius - 12, 'GENERAL WINTER!', '#7dd3fc');
+        } else {
+          sim.emitText(ball.x, ball.y - ball.radius - 10, 'KATYUSHA!', '#f8fafc');
+        }
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+  },
+
+  /** 129. Hydrogen Baby Ball: Tiny agile infant unleashing Nuclear Fusion Tantrums! */
+  hydrogenbaby: {
+    onInit(sim, ball) {
+      ball.state = { timer: 1.15, hitsTaken: 0, tantrumCd: 0 };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.tantrumCd = Math.max(0, ball.state.tantrumCd - dt);
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 2.05;
+        sim.addHazard(
+          {
+            kind: 'ring_wave',
+            variant: 'nuke',
+            owner: ball.owner,
+            x: ball.x,
+            y: ball.y,
+            currentRadius: ball.radius,
+            expandSpeed: 370,
+            dmg: 8.5,
+            knockback: 230,
+            ttl: 0.9,
+          },
+          3
+        );
+        const base = aimAngleToEnemy(sim, ball, 0.15);
+        for (let k = 0; k < 4; k++) {
+          const ang = base + (k * Math.PI) / 2;
+          sim.addProjectile({
+            kind: 'plasma',
+            owner: ball.owner,
+            x: ball.x + Math.cos(ang) * (ball.radius + 6),
+            y: ball.y + Math.sin(ang) * (ball.radius + 6),
+            vx: Math.cos(ang) * 460,
+            vy: Math.sin(ang) * 460,
+            radius: 9,
+            dmg: 4,
+            bouncesLeft: 1,
+            ttl: 1.6,
+            color: k % 2 === 0 ? '#22d3ee' : '#fde047',
+          });
+        }
+        sim.emitText(ball.x, ball.y - ball.radius - 12, 'WAAAH!! ☢️', '#fde047');
+        sim.addParticleBurst(ball.x, ball.y, '#22d3ee', 12);
+        sim.triggerShake(7, 0.18);
+        sim.emitEvent('ability', { kind: 'explode', owner: ball.owner });
+      }
+    },
+    onTakeDamage(sim, ball, amount) {
+      if (amount <= 0 || ball.hp <= 0 || ball.state.tantrumCd > 0) return;
+      ball.state.hitsTaken += 1;
+      if (ball.state.hitsTaken % 3 === 0) {
+        ball.state.tantrumCd = 1.2;
+        detonateHydrogenNuke(sim, ball, 11, 410, 'FUSION TANTRUM!!');
+        sim.scaleBallSpeed(ball, 1.05);
+      }
+    },
+  },
+
+  /** 130. Coughing Bomb Ball: Sick atomic warhead sputtering cough-fallout & misfire blasts! */
+  coughingbomb: {
+    onInit(sim, ball) {
+      ball.state = { timer: 1.05, wheezes: 0 };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.timer -= dt;
+      if (ball.state.timer <= 0) {
+        ball.state.timer = 1.85;
+        ball.state.wheezes += 1;
+        if (ball.state.wheezes % 3 === 0) {
+          detonateHydrogenNuke(sim, ball, 12, 370, 'ACHOO!! BOOM!');
+          spawnCoughCloud(sim, ball, 95, 64, 5.2, 2.5, 3);
+        } else {
+          const a = aimAngleToEnemy(sim, ball, 0.1);
+          sim.addProjectile({
+            kind: 'orb',
+            owner: ball.owner,
+            x: ball.x + Math.cos(a) * (ball.radius + 8),
+            y: ball.y + Math.sin(a) * (ball.radius + 8),
+            vx: Math.cos(a) * 440,
+            vy: Math.sin(a) * 440,
+            radius: 13,
+            dmg: 6.5,
+            poisonTicks: 3,
+            bouncesLeft: 1,
+            ttl: 2.0,
+            color: '#a3e635',
+          });
+          sim.emitText(ball.x, ball.y - ball.radius - 10, '*COUGH* 💣', '#bef264');
+          sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+        }
+      }
+    },
+    onWallHit(sim, ball) {
+      spawnCoughCloud(sim, ball, 80, 56, 4.8, 2, 2);
+      sim.emitText(ball.x, ball.y - ball.radius - 10, '*WHEEZE*', '#a3e635');
+    },
+  },
 };

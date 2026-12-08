@@ -10,27 +10,27 @@
   <script type="importmap">
     {
       "imports": {
-        "./src/sim/constants.js": "./src/sim/constants.js?v=20261126d",
-        "./src/sim/balls.js": "./src/sim/balls.js?v=20261126d",
-        "./src/sim/physics.js": "./src/sim/physics.js?v=20261126d",
-        "./src/sim/ai.js": "./src/sim/ai.js?v=20261126d",
-        "./src/sim/abilities.js": "./src/sim/abilities.js?v=20261126d",
-        "./src/sim/abilitiesExtra.js": "./src/sim/abilitiesExtra.js?v=20261126d",
-        "./src/sim/abilitiesMeme.js": "./src/sim/abilitiesMeme.js?v=20261126d",
-        "./src/sim/balanceTuning.js": "./src/sim/balanceTuning.js?v=20261126d",
-        "./src/sim/progression.js": "./src/sim/progression.js?v=20261126d",
-        "./src/sim/gauntlet.js": "./src/sim/gauntlet.js?v=20261126d",
-        "./src/net/p2p.js": "./src/net/p2p.js?v=20261126d",
-        "./src/net/protocol.js": "./src/net/protocol.js?v=20261126d",
-        "./src/audio/soundEngine.js": "./src/audio/soundEngine.js?v=20261126d",
-        "./src/render/ballArt.js": "./src/render/ballArt.js?v=20261126d",
-        "./src/render/ballArtExtra.js": "./src/render/ballArtExtra.js?v=20261126d",
-        "./src/render/ballArtMeme.js": "./src/render/ballArtMeme.js?v=20261126d",
-        "./src/render/arenaRenderer.js": "./src/render/arenaRenderer.js?v=20261126d"
+        "./src/sim/constants.js": "./src/sim/constants.js?v=20261208a",
+        "./src/sim/balls.js": "./src/sim/balls.js?v=20261208a",
+        "./src/sim/physics.js": "./src/sim/physics.js?v=20261208a",
+        "./src/sim/ai.js": "./src/sim/ai.js?v=20261208a",
+        "./src/sim/abilities.js": "./src/sim/abilities.js?v=20261208a",
+        "./src/sim/abilitiesExtra.js": "./src/sim/abilitiesExtra.js?v=20261208a",
+        "./src/sim/abilitiesMeme.js": "./src/sim/abilitiesMeme.js?v=20261208a",
+        "./src/sim/balanceTuning.js": "./src/sim/balanceTuning.js?v=20261208a",
+        "./src/sim/progression.js": "./src/sim/progression.js?v=20261208a",
+        "./src/sim/gauntlet.js": "./src/sim/gauntlet.js?v=20261208a",
+        "./src/net/p2p.js": "./src/net/p2p.js?v=20261208a",
+        "./src/net/protocol.js": "./src/net/protocol.js?v=20261208a",
+        "./src/audio/soundEngine.js": "./src/audio/soundEngine.js?v=20261208a",
+        "./src/render/ballArt.js": "./src/render/ballArt.js?v=20261208a",
+        "./src/render/ballArtExtra.js": "./src/render/ballArtExtra.js?v=20261208a",
+        "./src/render/ballArtMeme.js": "./src/render/ballArtMeme.js?v=20261208a",
+        "./src/render/arenaRenderer.js": "./src/render/arenaRenderer.js?v=20261208a"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles/main.css?v=20261126d" />
+  <link rel="stylesheet" href="./styles/main.css?v=20261208a" />
 </head>
 <body>
   <div class="app-shell">
@@ -48,7 +48,7 @@
           <span id="topbar-sparks">✨ 100</span>
           <span id="topbar-bounty-dot" class="bounty-dot hidden" aria-label="Claimable Bounty"></span>
         </button>
-        <button class="btn btn-ghost" id="btn-open-dex" type="button">Ball Dex (120)</button>
+        <button class="btn btn-ghost" id="btn-open-dex" type="button">Ball Dex (130)</button>
         <button class="btn btn-ghost" id="btn-open-relic-dex" type="button">🔮 Relic Dex (36)</button>
         <button class="btn btn-ghost" id="btn-toggle-timer" type="button" title="Toggle Draft Countdown">Timer: ON</button>
         <button class="btn btn-ghost" id="btn-toggle-mute" type="button" aria-label="Toggle Sound">SFX: ON</button>
@@ -60,11 +60,11 @@
     <main id="view-lobby" class="view view-lobby">
       <section class="hero-card">
         <div class="hero-copy">
-          <p class="hero-kicker" id="lobby-kicker">1v1 &amp; 2v2 Physics Auto-Battler • 120 Iconic Balls • PvE Unlock Progression</p>
+          <p class="hero-kicker" id="lobby-kicker">1v1 &amp; 2v2 Physics Auto-Battler • 130 Iconic Balls • PvE Unlock Progression</p>
           <h1>Pick. Aim. <span class="accent-gold">Bounce to Win!</span></h1>
           <p class="hero-sub">
             Conquer 2 themed 10-Floor Gauntlet Towers across 5 escalating Challenge Levels with stacking Run Relics,
-            crack Ball Capsules &amp; Boss Drops, and duel fairly online with all 120 balls!
+            crack Ball Capsules &amp; Boss Drops, and duel fairly online with all 130 balls!
           </p>
           <div class="hero-cta-row">
             <button class="btn btn-purple btn-lg" id="btn-quick-gauntlet" type="button">Gauntlet Towers</button>
@@ -104,7 +104,7 @@
         </div>
         <div class="profile-strip-mid">
           <div class="strip-stat"><span>Sparks</span><strong id="strip-sparks">✨ 100</strong></div>
-          <div class="strip-stat"><span>Unlocked</span><strong id="strip-unlocked">20 / 120</strong></div>
+          <div class="strip-stat"><span>Unlocked</span><strong id="strip-unlocked">20 / 130</strong></div>
           <div class="strip-stat"><span>Towers</span><strong id="strip-tower">Citadel 0/10 • T2 🔒</strong></div>
           <div class="strip-stat"><span>Bounties</span><strong id="strip-bounty-summary">0 / 3 Ready</strong></div>
         </div>
@@ -159,7 +159,7 @@
         <article class="mode-card" data-mode="sandbox">
           <div class="mode-badge gold">ALL UNLOCKED</div>
           <h2>Sandbox Lab</h2>
-          <p>Pick any balls vs any balls directly, search all 120 balls, customize Sudden Death &amp; Hearts, or simulate 10 matches.</p>
+          <p>Pick any balls vs any balls directly, search all 130 balls, customize Sudden Death &amp; Hearts, or simulate 10 matches.</p>
           <div class="mode-card-actions">
             <button class="btn btn-gold" id="btn-mode-sandbox" type="button">Sandbox 1v1</button>
             <button class="btn btn-primary" id="btn-mode-sandbox-2v2" type="button">Sandbox 2v2</button>
@@ -228,7 +228,7 @@
       <div class="panel-header">
         <div>
           <h2>Sandbox <span data-mode-format-tag>1v1</span> Matchup Lab</h2>
-          <p class="muted">Type to search any of the 120 balls, switch between 1v1 &amp; 2v2 (740 Arena), or run 10 simulations.</p>
+          <p class="muted">Type to search any of the 130 balls, switch between 1v1 &amp; 2v2 (740 Arena), or run 10 simulations.</p>
         </div>
         <div class="sb-top-actions">
           <div class="format-btn-row" data-format-toggle>
@@ -475,7 +475,7 @@
 
       <div id="draft-all-panel" class="draft-all-panel hidden">
         <div class="all-panel-head">
-          <strong id="draft-all-title">All 120 Balls — Pick Any</strong>
+          <strong id="draft-all-title">All 130 Balls — Pick Any</strong>
           <button class="btn btn-ghost btn-sm" id="btn-close-all-balls" type="button">Back to 3 Choices</button>
         </div>
         <div id="draft-all-grid" class="mini-ball-grid"></div>
@@ -493,8 +493,8 @@
     <div class="modal-card dex-modal">
       <div class="modal-head">
         <div>
-          <h2 id="dex-title">Ball Dex — All 120 Balls</h2>
-          <p class="muted" id="dex-subtitle">Unlocked 20 / 120 for VS Bot &amp; Gauntlet • All 120 free in Sandbox &amp; Online PvP!</p>
+          <h2 id="dex-title">Ball Dex — All 130 Balls</h2>
+          <p class="muted" id="dex-subtitle">Unlocked 20 / 130 for VS Bot &amp; Gauntlet • All 130 free in Sandbox &amp; Online PvP!</p>
         </div>
         <div class="dex-head-actions">
           <span class="dex-sparks-pill" id="dex-sparks-pill">✨ 100</span>
@@ -506,7 +506,7 @@
 
       <div class="dex-filters">
         <div class="chip-row" id="dex-rarity-chips">
-          <button class="chip is-active" data-rarity="ALL" type="button">All (120)</button>
+          <button class="chip is-active" data-rarity="ALL" type="button">All (130)</button>
           <button class="chip" data-rarity="Exclusive" type="button">Exclusive</button>
           <button class="chip" data-rarity="Mythic" type="button">Mythic</button>
           <button class="chip" data-rarity="Legendary" type="button">Legendary</button>
@@ -659,7 +659,7 @@
           <div>
             <span>Your Balance: <strong id="capsules-sparks">✨ 100</strong></span>
             <span class="pill-sep">•</span>
-            <span>Collection: <strong id="capsules-progress-label">20 / 120 Balls</strong></span>
+            <span>Collection: <strong id="capsules-progress-label">20 / 130 Balls</strong></span>
           </div>
           <button class="btn btn-ghost btn-sm" id="btn-capsules-open-dex" type="button">Direct Unlock in Ball Dex →</button>
         </div>

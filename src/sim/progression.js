@@ -250,7 +250,7 @@ export const BOUNTY_DEFS = Object.freeze([
   {
     id: 'play_meme_2',
     title: 'Meme Lord',
-    desc: 'Fight 2 rounds using a Meme ball (#101–#120).',
+    desc: 'Fight 2 rounds using a Meme ball (#101–#130).',
     target: 2,
     sparks: 80,
     xp: 55,
@@ -758,7 +758,7 @@ export function openBallCapsule(profile, capsuleId = 'standard', rng = Math.rand
   if (!Array.isArray(profile.unlockedBalls)) profile.unlockedBalls = [...STARTER_BALL_IDS];
   const allLocked = getLockedBallDefs(profile);
   if (allLocked.length === 0) {
-    return { ok: false, reason: 'All 120 balls are already unlocked!' };
+    return { ok: false, reason: `All ${BALL_DEFS.length} balls are already unlocked!` };
   }
   if (profile.sparks < capsule.cost) {
     return { ok: false, reason: `Need ${capsule.cost} Sparks` };

@@ -238,7 +238,7 @@ export function recordFightTimeline(config) {
       if (!txt || /^[+-]?\d+$/.test(txt)) continue;
       if (/^(STAGE 2|MONSTER|SUDDEN DEATH|WALL SLAM)/i.test(txt)) continue;
       if (
-        /REBIRTH|NUKE|BOOM|SHACKLED|FROZEN|BLADES|HOOKED|TOP 20|SPLIT|REFLECT|GLITCH|JACKPOT|MEGA|CHOMP|QUARANTINE|METEOR/i.test(
+        /REBIRTH|NUKE|BOOM|SHACKLED|FROZEN|BLADES|HOOKED|TOP 20|SPLIT|REFLECT|GLITCH|JACKPOT|MEGA|CHOMP|QUARANTINE|METEOR|WAAAH|FUSION|ACHOO|COUGH|PORD|PLECCATIVE|KEIS|EUROPA|BAYRAKTAR|KATYUSHA|WINTER|EAGLE STRIKE|GREAT WALL|STEADFAST/i.test(
           txt
         )
       ) {
@@ -422,6 +422,16 @@ function buildIntroCaption(team1, team2) {
         text: 'VERITY vs SPIDER!',
         subtext: 'Evolving Monster vs Tripwire Web Trapper — who survives?',
         accent: '#fbbf24',
+      };
+    }
+    if (
+      (d1.id === 'hydrogenbaby' && d2.id === 'coughingbomb') ||
+      (d1.id === 'coughingbomb' && d2.id === 'hydrogenbaby')
+    ) {
+      return {
+        text: 'HYDROGEN BABY vs COUGHING BOMB!',
+        subtext: 'Thermonuclear Tantrum Infant vs Sick Sputtering Warhead — meme flipped!',
+        accent: '#fde047',
       };
     }
     return {
