@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BallsWar — Web Arena Edition</title>
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <script type="importmap">
+    {
+      "imports": {
+        "./src/sim/constants.js": "./src/sim/constants.js?v=20261208c",
+        "./src/sim/balls.js": "./src/sim/balls.js?v=20261208c",
+        "./src/sim/physics.js": "./src/sim/physics.js?v=20261208c",
+        "./src/sim/ai.js": "./src/sim/ai.js?v=20261208c",
+        "./src/sim/abilities.js": "./src/sim/abilities.js?v=20261208c",
+        "./src/sim/abilitiesExtra.js": "./src/sim/abilitiesExtra.js?v=20261208c",
+        "./src/sim/abilitiesMeme.js": "./src/sim/abilitiesMeme.js?v=20261208c",
+        "./src/sim/balanceTuning.js": "./src/sim/balanceTuning.js?v=20261208c",
+        "./src/sim/progression.js": "./src/sim/progression.js?v=20261208c",
+        "./src/sim/gauntlet.js": "./src/sim/gauntlet.js?v=20261208c",
+        "./src/net/p2p.js": "./src/net/p2p.js?v=20261208c",
+        "./src/net/protocol.js": "./src/net/protocol.js?v=20261208c",
+        "./src/audio/soundEngine.js": "./src/audio/soundEngine.js?v=20261208c",
+        "./src/render/ballArt.js": "./src/render/ballArt.js?v=20261208c",
+        "./src/render/ballArtExtra.js": "./src/render/ballArtExtra.js?v=20261208c",
+        "./src/render/ballArtMeme.js": "./src/render/ballArtMeme.js?v=20261208c",
+        "./src/render/arenaRenderer.js": "./src/render/arenaRenderer.js?v=20261208c"
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="./styles/main.css?v=20261208c" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand" id="btn-home" role="button" tabindex="0" aria-label="Return to Lobby">
+        <img class="brand-logo" src="./assets/ballswar_logo.png" alt="BallsWar logo" width="42" height="42" />
+        <span class="brand-title">BALLSWAR</span>
+        <span class="brand-tag">WEB ARENA</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-profile-pill" id="btn-open-profile" type="button" title="Profile, Capsules, Bounties & Armory">
+          <span id="topbar-rank">🥉 Bronze</span>
+          <span class="pill-sep">•</span>
+          <span id="topbar-sparks">✨ 100</span>
+          <span id="topbar-bounty-dot" class="bounty-dot hidden" aria-label="Claimable Bounty"></span>
+        </button>
+        <button class="btn btn-ghost" id="btn-open-dex" type="button">Ball Dex (130)</button>
+        <button class="btn btn-ghost" id="btn-open-relic-dex" type="button">🔮 Relic Dex (36)</button>
+        <button class="btn btn-ghost" id="btn-toggle-timer" type="button" title="Toggle Draft Countdown">Timer: ON</button>
+        <button class="btn btn-ghost" id="btn-toggle-mute" type="button" aria-label="Toggle Sound">SFX: ON</button>
+        <button class="btn btn-secondary hidden" id="btn-back-lobby" type="button">Lobby</button>
+      </div>
+    </header>
+
+    <!-- LOBBY VIEW -->
+    <main id="view-lobby" class="view view-lobby">
+      <section class="hero-card">
+        <div class="hero-copy">
+          <p class="hero-kicker" id="lobby-kicker">1v1 &amp; 2v2 Physics Auto-Battler • 130 Iconic Balls • PvE Unlock Progression</p>
+          <h1>Pick. Aim. <span class="accent-gold">Bounce to Win!</span></h1>
+          <p class="hero-sub">
+            Conquer 2 themed 10-Floor Gauntlet Towers across 5 escalating Challenge Levels with stacking Run Relics,
+            crack Ball Capsules &amp; Boss Drops, and duel fairly online with all 130 balls!
+          </p>
+          <div class="hero-cta-row">
+            <button class="btn btn-purple btn-lg" id="btn-quick-gauntlet" type="button">Gauntlet Towers</button>
+            <button class="btn btn-primary btn-lg" id="btn-quick-bot" type="button">Play 1v1 Bot</button>
+            <button class="btn btn-gold btn-lg" id="btn-quick-bot-2v2" type="button">Play 2v2 Bot (740 Arena)</button>
+            <button class="btn btn-secondary btn-lg" id="btn-quick-online" type="button">Online P2P</button>
+            <button class="btn btn-ghost btn-lg" id="btn-quick-sandbox-2v2" type="button">Sandbox 2v2</button>
+            <button class="btn btn-ghost btn-lg hidden" id="btn-verity-spider" type="button">Verity vs Spider</button>
+          </div>
+        </div>
+        <div class="hero-showcase" aria-hidden="true">
+          <div class="showcase-vs">
+            <div class="showcase-ball-wrap">
+              <canvas id="showcase-verity" width="110" height="110"></canvas>
+              <span class="rarity-pill r-Legendary">Verity Ball</span>
+            </div>
+            <span class="vs-bolt">VS</span>
+            <div class="showcase-ball-wrap">
+              <canvas id="showcase-spider" width="110" height="110"></canvas>
+              <span class="rarity-pill r-Rare">Spider Ball</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PLAYER PROGRESSION STRIP -->
+      <section id="lobby-profile-strip" class="profile-strip" aria-label="Player Progression">
+        <div class="profile-strip-left">
+          <div class="rank-badge-lg" id="strip-rank-badge">🥉 Bronze • 1000</div>
+          <div class="strip-lvl-wrap">
+            <div class="strip-lvl-head">
+              <strong id="strip-level-label">Lv. 1</strong>
+              <span class="muted" id="strip-xp-label">0 / 100 XP</span>
+            </div>
+            <div class="xp-bar-track"><div class="xp-bar-fill" id="strip-xp-bar" style="width:0%"></div></div>
+          </div>
+        </div>
+        <div class="profile-strip-mid">
+          <div class="strip-stat"><span>Sparks</span><strong id="strip-sparks">✨ 100</strong></div>
+          <div class="strip-stat"><span>Unlocked</span><strong id="strip-unlocked">20 / 130</strong></div>
+          <div class="strip-stat"><span>Towers</span><strong id="strip-tower">Citadel 0/10 • T2 🔒</strong></div>
+          <div class="strip-stat"><span>Bounties</span><strong id="strip-bounty-summary">0 / 3 Ready</strong></div>
+        </div>
+        <div class="profile-strip-right">
+          <button class="btn btn-purple btn-sm" id="btn-strip-capsules" type="button">🎁 Ball Capsules</button>
+          <button class="btn btn-gold btn-sm" id="btn-strip-armory" type="button">Armory</button>
+          <button class="btn btn-ghost btn-sm" id="btn-strip-bounties" type="button">Bounties</button>
+        </div>
+      </section>
+
+      <section class="mode-grid" aria-label="Game Modes">
+        <article class="mode-card mode-card-gauntlet" data-mode="gauntlet">
+          <div class="mode-badge purple">ROGUELIKE PVE • 2 TOWERS × 5 CHALLENGE LVS</div>
+          <h2>Gauntlet Towers</h2>
+          <p>Climb 10-floor themed Boss Towers (2v2 Bosses on F5/F8/F10 drop FREE balls!). Clear Tower I to unlock Abyssal Void Spire + Challenge Lv 1–5!</p>
+          <div class="mode-card-actions">
+            <button class="btn btn-purple btn-span2" id="btn-mode-gauntlet" type="button">Enter Gauntlet Towers</button>
+          </div>
+        </article>
+
+        <article class="mode-card" data-mode="online">
+          <div class="mode-badge green">REAL MULTIPLAYER</div>
+          <h2>Online P2P</h2>
+          <p>Auto-match with random 1v1 players in Quickmatch, or share a 1v1 (2P) / 2v2 (4P) room code. Strictly fair PvP.</p>
+          <div class="mode-card-actions">
+            <button class="btn btn-gold btn-span2" id="btn-mode-quickmatch" type="button">Quickmatch (1v1)</button>
+            <button class="btn btn-secondary" id="btn-mode-online" type="button">1v1 (2P)</button>
+            <button class="btn btn-primary" id="btn-mode-online-2v2" type="button">2v2 (4P)</button>
+          </div>
+        </article>
+
+        <article class="mode-card" data-mode="bot">
+          <div class="mode-badge blue">1 PLAYER</div>
+          <h2>VS Bot</h2>
+          <p>Best-of-3 Hearts arena match. Draft random balls (2 free Rerolls + All Balls picker) and earn Trophies &amp; Ball Mastery.</p>
+          <div class="mode-card-actions">
+            <button class="btn btn-primary" id="btn-mode-bot" type="button">Bot 1v1</button>
+            <button class="btn btn-gold" id="btn-mode-bot-2v2" type="button">Bot 2v2</button>
+          </div>
+        </article>
+
+        <article class="mode-card" data-mode="local2p">
+          <div class="mode-badge purple">SAME DEVICE</div>
+          <h2>Local Multiplayer</h2>
+          <p>Pass-and-play! 2 players in 1v1 or 4 players in 2v2 Teams — secret drafts and hidden Lock Aim per player.</p>
+          <div class="mode-card-actions">
+            <button class="btn btn-purple" id="btn-mode-2p" type="button">Local 1v1 (2P)</button>
+            <button class="btn btn-secondary" id="btn-mode-2p-2v2" type="button">Local 2v2 (4P)</button>
+          </div>
+        </article>
+
+        <article class="mode-card" data-mode="sandbox">
+          <div class="mode-badge gold">ALL UNLOCKED</div>
+          <h2>Sandbox Lab</h2>
+          <p>Pick any balls vs any balls directly, search all 130 balls, customize Sudden Death &amp; Hearts, or simulate 10 matches.</p>
+          <div class="mode-card-actions">
+            <button class="btn btn-gold" id="btn-mode-sandbox" type="button">Sandbox 1v1</button>
+            <button class="btn btn-primary" id="btn-mode-sandbox-2v2" type="button">Sandbox 2v2</button>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- ONLINE P2P LOBBY VIEW -->
+    <section id="view-online" class="view view-online hidden">
+      <div class="panel-header">
+        <div>
+          <h2>Online <span data-mode-format-tag>1v1</span> Multiplayer (WebRTC P2P)</h2>
+          <p class="muted">Play random 1v1 Quickmatch or host a private 1v1 (2P) / 2v2 (4P) PeerJS room.</p>
+        </div>
+        <div class="format-btn-row" data-format-toggle>
+          <button class="btn btn-sm fmt-btn is-active" data-team-size="1" type="button">1v1 (2P • 600)</button>
+          <button class="btn btn-sm fmt-btn" data-team-size="2" type="button">2v2 (4P • 740 Arena)</button>
+        </div>
+      </div>
+
+      <div class="quickmatch-banner">
+        <div>
+          <span class="mode-badge gold">AUTO MATCHMAKING • 1V1</span>
+          <h3>Quickmatch 1v1</h3>
+          <p class="muted">Instantly matches the next two players who tap Find Match — one client hosts automatically.</p>
+        </div>
+        <button class="btn btn-gold btn-lg" id="btn-online-quickmatch" type="button">Find 1v1 Match</button>
+      </div>
+
+      <div class="online-grid">
+        <div class="online-panel">
+          <span class="mode-badge blue">HOST SEAT (PLAYER 1 • BLUE)</span>
+          <h3>Host a Room</h3>
+          <p class="muted">Create a 4-character room code and share it with your friend (1v1) or 3 other players (2v2).</p>
+          <button class="btn btn-primary btn-lg" id="btn-online-host" type="button">Create Room</button>
+
+          <div id="online-room-box" class="room-box hidden">
+            <div class="room-code-label">ROOM CODE</div>
+            <div id="online-room-code" class="room-code-display">----</div>
+            <div class="room-share-row">
+              <button class="btn btn-ghost btn-sm" id="btn-copy-code" type="button">Copy Code</button>
+              <button class="btn btn-secondary btn-sm" id="btn-copy-link" type="button">Copy Invite Link</button>
+            </div>
+            <div id="online-seat-roster" class="online-roster hidden"></div>
+          </div>
+        </div>
+
+        <div class="online-panel">
+          <span class="mode-badge red" style="background: rgba(251,113,133,0.18); color: var(--red);">GUEST SEAT (AUTO-ASSIGNED)</span>
+          <h3>Join a Room</h3>
+          <p class="muted">Enter the 4-character room code (or open an invite link) to take the next open seat.</p>
+          <div class="join-form">
+            <input type="text" id="online-join-code" class="room-input" maxlength="6" placeholder="CODE" aria-label="Room Code" />
+            <button class="btn btn-secondary btn-lg" id="btn-online-join" type="button">Join Room</button>
+          </div>
+          <div id="online-guest-roster" class="online-roster hidden"></div>
+        </div>
+      </div>
+
+      <div id="online-status" class="online-status-bar">Ready to host or join an Online duel.</div>
+    </section>
+
+    <!-- SANDBOX SETUP VIEW -->
+    <section id="view-sandbox" class="view view-sandbox hidden">
+      <div class="panel-header">
+        <div>
+          <h2>Sandbox <span data-mode-format-tag>1v1</span> Matchup Lab</h2>
+          <p class="muted">Type to search any of the 130 balls, switch between 1v1 &amp; 2v2 (740 Arena), or run 10 simulations.</p>
+        </div>
+        <div class="sb-top-actions">
+          <div class="format-btn-row" data-format-toggle>
+            <button class="btn btn-sm fmt-btn is-active" data-team-size="1" type="button">1v1 (600 Arena)</button>
+            <button class="btn btn-sm fmt-btn" data-team-size="2" type="button">2v2 Teams (740 Arena)</button>
+          </div>
+          <div class="preset-row">
+            <button class="btn btn-sm btn-gold" data-preset="hydrogenbomb,coughingbaby" type="button">H-Bomb vs Baby</button>
+            <button class="btn btn-sm btn-ghost" data-preset="duplicator,titan" type="button">Duplicator vs Titan</button>
+            <button class="btn btn-sm btn-ghost" data-preset="mach,gravity" type="button">Mach vs Gravity</button>
+            <button class="btn btn-sm btn-ghost" data-preset="verity,spider" type="button">Verity vs Spider</button>
+            <button class="btn btn-sm btn-ghost" id="btn-sandbox-random" type="button">Random</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sandbox-columns">
+        <div class="sandbox-side side-blue">
+          <div class="side-header">
+            <span class="team-dot blue"></span>
+            <h3>Team 1 (Blue)</h3>
+            <span id="sb-p1-selected" class="selected-name">Verity Ball</span>
+          </div>
+          <div id="sb-p1-slots" class="slot-tabs hidden">
+            <button class="slot-tab is-active" data-side="1" data-slot="0" type="button">Ball 1</button>
+            <button class="slot-tab" data-side="1" data-slot="1" type="button">Ball 2</button>
+          </div>
+          <input type="search" id="sb-p1-search" class="search-input sb-search" placeholder="Search Blue ball..." aria-label="Search Blue ball" />
+          <div id="sb-p1-grid" class="mini-ball-grid"></div>
+        </div>
+
+        <div class="sandbox-center">
+          <div class="sb-preview-pair">
+            <div class="sb-preview-card">
+              <div class="sb-preview-balls" id="sb-canvases-1">
+                <canvas id="sb-canvas-1" width="84" height="84"></canvas>
+                <canvas id="sb-canvas-1b" class="hidden" width="64" height="64"></canvas>
+              </div>
+              <strong id="sb-name-1">Verity Ball</strong>
+              <small id="sb-desc-1"></small>
+            </div>
+            <div class="vs-circle">VS</div>
+            <div class="sb-preview-card">
+              <div class="sb-preview-balls" id="sb-canvases-2">
+                <canvas id="sb-canvas-2" width="84" height="84"></canvas>
+                <canvas id="sb-canvas-2b" class="hidden" width="64" height="64"></canvas>
+              </div>
+              <strong id="sb-name-2">Spider Ball</strong>
+              <small id="sb-desc-2"></small>
+            </div>
+          </div>
+
+          <div class="sb-rules">
+            <label>
+              <span>Hearts</span>
+              <select id="sb-hearts">
+                <option value="1">1 Heart (Sudden Match)</option>
+                <option value="3" selected>3 Hearts (Standard)</option>
+                <option value="5">5 Hearts (Long Set)</option>
+              </select>
+            </label>
+              <label>
+                <span>Sudden Death</span>
+                <select id="sb-sd">
+                  <option value="15">15s (Fast)</option>
+                  <option value="30" selected>30s (Standard)</option>
+                  <option value="45">45s (Late)</option>
+                  <option value="0">Off</option>
+                </select>
+              </label>
+            </div>
+
+          <div class="sb-modifiers-panel">
+            <div class="sb-mod-head">
+              <strong>Run Modifiers (Unlimited Toggles)</strong>
+              <button class="btn btn-ghost btn-sm" id="btn-sb-clear-relics" type="button">Clear All</button>
+            </div>
+            <div class="sb-mod-cols">
+              <div class="sb-mod-col">
+                <span class="sb-mod-team blue">Blue (<span id="sb-p1-relic-count">0</span>)</span>
+                <div id="sb-p1-relics" class="sb-relic-toggles"></div>
+              </div>
+              <div class="sb-mod-col">
+                <span class="sb-mod-team red">Red (<span id="sb-p2-relic-count">0</span>)</span>
+                <div id="sb-p2-relics" class="sb-relic-toggles"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sb-actions">
+            <button class="btn btn-primary btn-lg" id="btn-sandbox-fight" type="button">Launch 1v1 Duel</button>
+            <button class="btn btn-secondary" id="btn-sandbox-sim10" type="button">Simulate 10 Matches</button>
+          </div>
+
+          <div id="sb-sim-results" class="sim-results hidden"></div>
+        </div>
+
+        <div class="sandbox-side side-red">
+          <div class="side-header">
+            <span class="team-dot red"></span>
+            <h3>Team 2 (Red)</h3>
+            <span id="sb-p2-selected" class="selected-name">Spider Ball</span>
+          </div>
+          <div id="sb-p2-slots" class="slot-tabs hidden">
+            <button class="slot-tab is-active" data-side="2" data-slot="0" type="button">Ball 1</button>
+            <button class="slot-tab" data-side="2" data-slot="1" type="button">Ball 2</button>
+          </div>
+          <input type="search" id="sb-p2-search" class="search-input sb-search" placeholder="Search Red ball..." aria-label="Search Red ball" />
+          <div id="sb-p2-grid" class="mini-ball-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARENA VIEW -->
+    <main id="view-arena" class="view view-arena hidden">
+      <!-- Left Side Panel: Player 1 (Blue) & Match Info -->
+      <aside class="arena-side arena-side-left">
+        <div class="player-hud p1 arena-side-card">
+          <div class="hud-top">
+            <span class="player-tag blue" id="hud-p1-label">YOU</span>
+            <div class="hearts-row" id="hud-p1-hearts" aria-label="Player 1 Hearts"></div>
+          </div>
+          <div class="hud-ball-info">
+            <strong id="hud-p1-ball">—</strong>
+            <span class="rarity-pill" id="hud-p1-rarity">Rare</span>
+          </div>
+          <div class="hp-bar-wrap">
+            <div class="hp-bar-fill blue" id="hud-p1-hpbar" style="width:100%"></div>
+            <span class="hp-bar-text" id="hud-p1-hptext">100 / 100</span>
+          </div>
+          <div id="hud-p1-rows" class="hud-team-rows hidden"></div>
+        </div>
+
+        <div class="hud-center arena-side-card">
+          <div class="round-pill" id="hud-round">ROUND 1</div>
+          <div class="timer-pill" id="hud-timer">00:00</div>
+        </div>
+
+        <div id="round-relics-card" class="arena-side-card round-relics-card hidden">
+          <strong class="round-relics-title">Active Round Modifiers</strong>
+          <div class="round-relics-team"><span class="sb-mod-team blue">Blue:</span> <span id="hud-p1-relics" class="relic-pills-row"></span></div>
+          <div class="round-relics-team"><span class="sb-mod-team red">Red:</span> <span id="hud-p2-relics" class="relic-pills-row"></span></div>
+        </div>
+
+        <div id="gauntlet-hud-bar" class="gauntlet-hud-card arena-side-card hidden">
+          <div class="gauntlet-hud-head">
+            <div class="gauntlet-hud-badges">
+              <span class="mode-badge gold" id="gauntlet-tower-badge">🗼 CITADEL • LV 1</span>
+              <span class="mode-badge purple" id="gauntlet-floor-badge">FLOOR 1 / 10</span>
+            </div>
+            <strong id="gauntlet-floor-title">Warmup Street</strong>
+          </div>
+          <p class="muted gauntlet-floor-sub" id="gauntlet-floor-sub"></p>
+          <div id="gauntlet-relics-row" class="relic-pills-row"></div>
+        </div>
+      </aside>
+
+      <!-- Center Zoomed Canvas Stage + Overlays -->
+      <div class="arena-stage-wrap">
+        <canvas id="arena-canvas" width="900" height="900"></canvas>
+
+        <!-- Round/Match Outcome Overlay -->
+        <div id="arena-banner" class="arena-banner hidden">
+          <div class="banner-card">
+            <p class="banner-kicker" id="banner-kicker">ROUND OVER</p>
+            <h2 id="banner-title">BLUE WINS THE ROUND!</h2>
+            <p id="banner-sub"></p>
+            <div id="banner-rewards" class="banner-rewards hidden"></div>
+            <div class="banner-actions">
+              <button class="btn btn-primary btn-lg" id="btn-banner-next" type="button">Next Round</button>
+              <button class="btn btn-ghost hidden" id="btn-banner-lobby" type="button">Back to Lobby</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Local 2P / Online Shield Overlay -->
+        <div id="pass-shield" class="arena-banner hidden">
+          <div class="banner-card">
+            <p class="banner-kicker">LOCAL 2-PLAYER</p>
+            <h2 id="shield-title">Pass to Player 2 (Red)</h2>
+            <p id="shield-sub">Player 1 has locked in secretly. Ready to take your turn?</p>
+            <button class="btn btn-primary btn-lg" id="btn-shield-ready" type="button">I'm Ready</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Side Panel: Player 2 (Red) & Arena Controls -->
+      <aside class="arena-side arena-side-right">
+        <div class="player-hud p2 arena-side-card">
+          <div class="hud-top">
+            <span class="player-tag red" id="hud-p2-label">BOT</span>
+            <div class="hearts-row" id="hud-p2-hearts" aria-label="Player 2 Hearts"></div>
+          </div>
+          <div class="hud-ball-info">
+            <strong id="hud-p2-ball">—</strong>
+            <span class="rarity-pill" id="hud-p2-rarity">Rare</span>
+          </div>
+          <div class="hp-bar-wrap">
+            <div class="hp-bar-fill red" id="hud-p2-hpbar" style="width:100%"></div>
+            <span class="hp-bar-text" id="hud-p2-hptext">100 / 100</span>
+          </div>
+          <div id="hud-p2-rows" class="hud-team-rows hidden"></div>
+        </div>
+
+        <div class="arena-controls arena-side-card">
+          <div id="controls-aim" class="controls-group hidden">
+            <div class="aim-prompt" id="aim-prompt">Drag inside the arena (or A / D) to aim your ball</div>
+            <div id="aim-slot-tabs" class="slot-tabs hidden">
+              <button class="slot-tab is-active" id="btn-aim-slot-0" type="button">Ball 1</button>
+              <button class="slot-tab" id="btn-aim-slot-1" type="button">Ball 2</button>
+            </div>
+            <div class="aim-buttons">
+              <button class="btn btn-ghost btn-sm" id="btn-aim-ccw" type="button">↺ -10°</button>
+              <button class="btn btn-ghost btn-sm" id="btn-aim-cw" type="button">↻ +10°</button>
+              <button class="btn btn-primary btn-lg aim-lock-btn" id="btn-lock-aim" type="button">LOCK AIM (Space)</button>
+            </div>
+          </div>
+
+          <div id="controls-fight" class="controls-group hidden">
+            <span class="ability-live-tip" id="fight-tip">Balls fight automatically — watch the clash!</span>
+            <div class="fight-buttons">
+              <button class="btn btn-ghost btn-sm" id="btn-speed" type="button">Speed: 1x</button>
+              <button class="btn btn-ghost btn-sm" id="btn-pause" type="button">Pause</button>
+              <button class="btn btn-secondary btn-sm" id="btn-restart-round" type="button">Restart</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- DRAFT MODAL (CHOOSE YOUR BALL) -->
+  <div id="modal-draft" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="draft-title">
+    <div class="modal-card draft-modal">
+      <div class="draft-header">
+        <div>
+          <p class="draft-kicker" id="draft-player-kicker">ROUND 1 • PLAYER 1 (BLUE)</p>
+          <h2 id="draft-title">Choose Your Ball</h2>
+        </div>
+        <div class="draft-timer-badge" id="draft-timer">25s</div>
+      </div>
+
+      <div id="draft-cards" class="draft-cards"></div>
+
+      <div id="draft-all-panel" class="draft-all-panel hidden">
+        <div class="all-panel-head">
+          <strong id="draft-all-title">All 130 Balls — Pick Any</strong>
+          <button class="btn btn-ghost btn-sm" id="btn-close-all-balls" type="button">Back to 3 Choices</button>
+        </div>
+        <div id="draft-all-grid" class="mini-ball-grid"></div>
+      </div>
+
+      <div class="draft-footer">
+        <button class="btn btn-secondary" id="btn-reroll" type="button">Reroll (2 left)</button>
+        <button class="btn btn-gold" id="btn-all-balls" type="button">All Balls</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BALL DEX MODAL -->
+  <div id="modal-dex" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dex-title">
+    <div class="modal-card dex-modal">
+      <div class="modal-head">
+        <div>
+          <h2 id="dex-title">Ball Dex — All 130 Balls</h2>
+          <p class="muted" id="dex-subtitle">Unlocked 20 / 130 for VS Bot &amp; Gauntlet • All 130 free in Sandbox &amp; Online PvP!</p>
+        </div>
+        <div class="dex-head-actions">
+          <span class="dex-sparks-pill" id="dex-sparks-pill">✨ 100</span>
+          <button class="btn btn-secondary btn-sm" id="btn-dex-open-relic-dex" type="button">🔮 Relic Dex</button>
+          <button class="btn btn-purple btn-sm" id="btn-dex-open-capsules" type="button">🎁 Ball Capsules</button>
+          <button class="btn btn-ghost" id="btn-close-dex" type="button">Close</button>
+        </div>
+      </div>
+
+      <div class="dex-filters">
+        <div class="chip-row" id="dex-rarity-chips">
+          <button class="chip is-active" data-rarity="ALL" type="button">All (130)</button>
+          <button class="chip" data-rarity="Exclusive" type="button">Exclusive</button>
+          <button class="chip" data-rarity="Mythic" type="button">Mythic</button>
+          <button class="chip" data-rarity="Legendary" type="button">Legendary</button>
+          <button class="chip" data-rarity="Epic" type="button">Epic</button>
+          <button class="chip" data-rarity="Rare" type="button">Rare</button>
+        </div>
+        <div class="dex-filters-right">
+          <div class="chip-row" id="dex-lock-chips">
+            <button class="chip is-active" data-lock="ALL" type="button">All</button>
+            <button class="chip" data-lock="UNLOCKED" type="button">Unlocked</button>
+            <button class="chip" data-lock="LOCKED" type="button">Locked</button>
+          </div>
+          <input type="search" id="dex-search" class="search-input" placeholder="Search balls or abilities..." />
+        </div>
+      </div>
+
+      <div id="dex-grid" class="dex-grid"></div>
+    </div>
+  </div>
+
+  <!-- RELIC DEX MODAL (SEPARATE RUN MODIFIER ENCYCLOPEDIA) -->
+  <div id="modal-relic-dex" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rdex-title">
+    <div class="modal-card dex-modal">
+      <div class="modal-head">
+        <div>
+          <h2 id="rdex-title">Relic Dex — All 36 Run Modifiers</h2>
+          <p class="muted" id="rdex-subtitle">Unlocked 8 / 36 for VS Bot &amp; Gauntlet • All 36 free in Sandbox, Online PvP &amp; Local Pass &amp; Play!</p>
+        </div>
+        <div class="dex-head-actions">
+          <span class="dex-sparks-pill" id="rdex-sparks-pill">✨ 100</span>
+          <button class="btn btn-purple btn-sm" id="btn-rdex-open-capsules" type="button">🔮 Modifier Capsules</button>
+          <button class="btn btn-ghost" id="btn-close-relic-dex" type="button">Close</button>
+        </div>
+      </div>
+
+      <div class="dex-filters">
+        <div class="chip-row" id="rdex-cat-chips">
+          <button class="chip is-active" data-rdcat="ALL" type="button">All (36)</button>
+          <button class="chip" data-rdcat="Utility" type="button">Utility</button>
+          <button class="chip" data-rdcat="Skill" type="button">Skill</button>
+          <button class="chip" data-rdcat="Defense" type="button">Defense</button>
+          <button class="chip" data-rdcat="Offense" type="button">Offense</button>
+          <button class="chip" data-rdcat="Physics" type="button">Physics</button>
+          <button class="chip" data-rdcat="Chaos" type="button">Chaos</button>
+          <button class="chip" data-rdcat="Arena" type="button">Arena</button>
+        </div>
+        <div class="dex-filters-right">
+          <div class="chip-row" id="rdex-lock-chips">
+            <button class="chip is-active" data-rdlock="ALL" type="button">All</button>
+            <button class="chip" data-rdlock="UNLOCKED" type="button">Unlocked</button>
+            <button class="chip" data-rdlock="LOCKED" type="button">Locked</button>
+          </div>
+          <input type="search" id="rdex-search" class="search-input" placeholder="Search run modifiers..." />
+        </div>
+      </div>
+
+      <div id="rdex-grid" class="dex-grid"></div>
+    </div>
+  </div>
+
+  <!-- GAUNTLET TOWER & CHALLENGE SELECT MODAL -->
+  <div id="modal-gauntlet" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gauntlet-select-title">
+    <div class="modal-card gauntlet-select-modal">
+      <div class="modal-head">
+        <div>
+          <p class="draft-kicker">ROGUELIKE PVE • 10 FLOORS PER TOWER</p>
+          <h2 id="gauntlet-select-title">Select Gauntlet Tower &amp; Challenge Level</h2>
+          <p class="muted">Clear any run to unlock the next Challenge Level (1–5) with higher Boss stats &amp; up to 3.1× Sparks/XP!</p>
+        </div>
+        <button class="btn btn-ghost" id="btn-close-gauntlet" type="button">Close</button>
+      </div>
+
+      <h3 class="section-subhead">1. Choose Your Tower</h3>
+      <div id="gauntlet-towers-grid" class="gauntlet-towers-grid"></div>
+
+      <h3 class="section-subhead">2. Choose Challenge Level (Clear Lv N to Unlock Lv N+1)</h3>
+      <div id="gauntlet-challenge-grid" class="challenge-grid"></div>
+
+      <div class="gauntlet-select-footer">
+        <div class="gauntlet-select-summary" id="gauntlet-select-summary">
+          Tower I: Meme Apex Citadel • Challenge Lv. 1 (Standard)
+        </div>
+        <div class="gauntlet-footer-actions">
+          <span class="muted" id="gauntlet-relics-owned" style="font-size:0.84rem;font-weight:700;white-space:nowrap;">Relics: 8 / 36</span>
+          <button class="btn btn-gold btn-sm" id="btn-gauntlet-open-relics" type="button" style="white-space:nowrap;">🔮 Unlock Relics</button>
+          <button class="btn btn-purple btn-lg" id="btn-launch-gauntlet" type="button" style="white-space:nowrap;">Begin Climb (Floor 1/10)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RUN MODIFIER / RELIC DRAFT MODAL (ALL MODES + GAUNTLET) -->
+  <div id="modal-relic" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="relic-title">
+    <div class="modal-card relic-modal">
+      <div class="modal-head">
+        <div>
+          <p class="draft-kicker" id="relic-kicker">CHOOSE A RUN MODIFIER</p>
+          <h2 id="relic-title">Pick 1 of 3 Modifiers</h2>
+          <p class="muted" id="relic-sub">Active for this round.</p>
+        </div>
+      </div>
+      <div id="relic-cards" class="relic-cards"></div>
+      <div class="draft-footer">
+        <button class="btn btn-secondary" id="btn-relic-reroll" type="button">Reroll (2 left)</button>
+        <button class="btn btn-ghost" id="btn-relic-skip" type="button">Skip Modifier (+35 Sparks)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROFILE, CAPSULES, BOUNTIES, ARMORY & MASTERY MODAL -->
+  <div id="modal-profile" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+    <div class="modal-card profile-modal">
+      <div class="modal-head">
+        <div>
+          <h2 id="profile-modal-title">Arena Profile, Capsules &amp; Armory</h2>
+          <p class="muted" id="profile-modal-sub">Unlock balls &amp; Run Modifiers for VS Bot &amp; Gauntlet Tower; Online PvP &amp; Sandbox keep everything free &amp; fair.</p>
+        </div>
+        <button class="btn btn-ghost" id="btn-close-profile" type="button">Close</button>
+      </div>
+
+      <div class="chip-row profile-tabs" id="profile-tab-row">
+        <button class="chip is-active" data-ptab="overview" type="button">Overview &amp; Bounties</button>
+        <button class="chip" data-ptab="capsules" type="button">🎁 Ball Capsules</button>
+        <button class="chip" data-ptab="relics" type="button">🔮 Run Relics</button>
+        <button class="chip" data-ptab="armory" type="button">Armory (Themes &amp; Trails)</button>
+        <button class="chip" data-ptab="mastery" type="button">Ball Mastery</button>
+      </div>
+
+      <!-- TAB 1: OVERVIEW & BOUNTIES -->
+      <div id="ptab-overview" class="ptab-pane">
+        <div class="profile-summary-grid" id="profile-summary-grid"></div>
+        <h3 class="section-subhead">Active Bounties</h3>
+        <div id="profile-bounties-grid" class="bounties-grid"></div>
+        <div class="save-code-box">
+          <div class="save-code-head">
+            <strong>Backup / Transfer Save Code</strong>
+            <span class="muted" id="save-code-status">Stored automatically in this browser.</span>
+          </div>
+          <div class="save-code-row">
+            <input type="text" id="profile-save-input" class="search-input" placeholder="Paste save code to import..." />
+            <button class="btn btn-secondary btn-sm" id="btn-export-save" type="button">Copy Save</button>
+            <button class="btn btn-primary btn-sm" id="btn-import-save" type="button">Import</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: BALL CAPSULES (UNLOCK NEW BALLS) -->
+      <div id="ptab-capsules" class="ptab-pane hidden">
+        <div class="armory-balance-bar">
+          <div>
+            <span>Your Balance: <strong id="capsules-sparks">✨ 100</strong></span>
+            <span class="pill-sep">•</span>
+            <span>Collection: <strong id="capsules-progress-label">20 / 130 Balls</strong></span>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btn-capsules-open-dex" type="button">Direct Unlock in Ball Dex →</button>
+        </div>
+        <div class="xp-bar-track" style="height:10px;"><div class="xp-bar-fill" id="capsules-progress-bar" style="width:17%"></div></div>
+        <div class="capsules-rarity-row" id="capsules-rarity-breakdown"></div>
+
+        <div id="capsule-reveal-box" class="capsule-reveal-box hidden">
+          <canvas id="capsule-reveal-canvas" width="96" height="96"></canvas>
+          <div class="capsule-reveal-info">
+            <span class="draft-kicker" id="capsule-reveal-kicker">NEW BALL UNLOCKED!</span>
+            <h3 id="capsule-reveal-name">Hydrogen Bomb Ball</h3>
+            <div class="capsule-reveal-pills">
+              <span class="rarity-pill" id="capsule-reveal-rarity">Exclusive</span>
+              <span class="muted" id="capsule-reveal-stats">100 HP</span>
+            </div>
+            <p id="capsule-reveal-desc"></p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-capsule-test" type="button">Test in Sandbox</button>
+        </div>
+
+        <h3 class="section-subhead">Guaranteed-New Ball Capsules (Zero Duplicates!)</h3>
+        <div id="capsules-shop-grid" class="capsules-grid"></div>
+        <p class="muted" style="margin:4px 0 0; font-size:0.8rem;">
+          Tip: Clearing <strong>Gauntlet Boss Floors 5, 8 &amp; 10</strong> also drops a FREE unlocked ball! Or unlock any specific ball directly inside <strong>Ball Dex</strong>.
+        </p>
+      </div>
+
+      <!-- TAB 3: RUN RELICS (GAUNTLET MODIFIERS) -->
+      <div id="ptab-relics" class="ptab-pane hidden">
+        <div class="armory-balance-bar">
+          <div>
+            <span>Your Balance: <strong id="relics-sparks">✨ 100</strong></span>
+            <span class="pill-sep">•</span>
+            <span>Modifiers: <strong id="relics-progress-label">8 / 36 Relics</strong></span>
+          </div>
+          <button class="btn btn-gold btn-sm" id="btn-open-relic-pod" type="button">🔮 Modifier Capsule (75 ✨)</button>
+        </div>
+        <div class="xp-bar-track" style="height:10px;"><div class="xp-bar-fill" id="relics-progress-bar" style="width:22%"></div></div>
+        <div class="capsules-rarity-row" id="relics-rarity-breakdown" style="margin-top:8px;"></div>
+
+        <div id="relic-reveal-box" class="capsule-reveal-box hidden" style="margin-top:10px;">
+          <div id="relic-reveal-icon" style="font-size:2.4rem;line-height:1;width:64px;text-align:center;">🔮</div>
+          <div class="capsule-reveal-info">
+            <span class="draft-kicker" id="relic-reveal-kicker">MODIFIER CAPSULE • NEW RUN MODIFIER UNLOCKED!</span>
+            <h3 id="relic-reveal-name">Purity Core</h3>
+            <div class="capsule-reveal-pills">
+              <span class="rarity-pill" id="relic-reveal-rarity">Epic</span>
+              <span class="muted" id="relic-reveal-cat">Utility</span>
+            </div>
+            <p id="relic-reveal-desc"></p>
+          </div>
+        </div>
+
+        <h3 class="section-subhead" style="margin-top:12px;">Guaranteed-New Modifier Capsules (Zero Duplicates!)</h3>
+        <div id="relics-capsules-grid" class="capsules-grid"></div>
+
+        <div class="chip-row" id="relic-cat-chips" style="margin:12px 0 8px;">
+          <button class="chip is-active" data-rcat="All" type="button">All (36)</button>
+          <button class="chip" data-rcat="Utility" type="button">Utility</button>
+          <button class="chip" data-rcat="Skill" type="button">Skill</button>
+          <button class="chip" data-rcat="Defense" type="button">Defense</button>
+          <button class="chip" data-rcat="Offense" type="button">Offense</button>
+          <button class="chip" data-rcat="Physics" type="button">Physics</button>
+          <button class="chip" data-rcat="Chaos" type="button">Chaos</button>
+          <button class="chip" data-rcat="Arena" type="button">Arena</button>
+        </div>
+        <div id="relics-shop-grid" class="relic-shop-grid"></div>
+        <p class="muted" style="margin:6px 0 0; font-size:0.8rem;">
+          Tip: Clearing <strong>Gauntlet Bosses (Floor 5 &amp; 10)</strong> also drops a FREE Run Modifier, or inspect all 36 in <strong>Relic Dex</strong>!
+        </p>
+      </div>
+
+      <!-- TAB 4: ARMORY (ARENA THEMES & BALL TRAILS) -->
+      <div id="ptab-armory" class="ptab-pane hidden">
+        <div class="armory-balance-bar">
+          <span>Your Balance: <strong id="armory-sparks">✨ 100</strong></span>
+          <span class="muted">Earn Sparks from Bot, Gauntlet Tower, Online wins &amp; Bounties.</span>
+        </div>
+        <h3 class="section-subhead">Arena Themes (6)</h3>
+        <div id="armory-themes-grid" class="armory-grid"></div>
+        <h3 class="section-subhead">Ball Trails (6)</h3>
+        <div id="armory-trails-grid" class="armory-grid"></div>
+      </div>
+
+      <!-- TAB 5: BALL MASTERY -->
+      <div id="ptab-mastery" class="ptab-pane hidden">
+        <p class="muted" style="margin:0 0 10px;">
+          Play &amp; win rounds with any ball to level it from <strong>Lv 1 Bronze</strong> → <strong>Lv 3 Gold Crown</strong> → <strong>Lv 5 Cosmic Ω</strong>!
+        </p>
+        <div id="profile-mastery-grid" class="mastery-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./vendor/peerjs.min.js"></script>
+  <script type="module" src="./src/ui/app.js?v=20261208c"></script>
+</body>
+</html>

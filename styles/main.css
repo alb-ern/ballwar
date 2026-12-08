@@ -94,6 +94,17 @@ h1, h2, h3, .brand-title, .round-pill, .btn, .rarity-pill {
   box-shadow: 0 3px 0 #0f172a;
 }
 
+.brand-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
 .brand-title {
   font-size: 1.35rem;
   font-weight: 700;
