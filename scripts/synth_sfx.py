@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Offline WebAudio-style SFX synthesizer for Ball VS Ball videos.
+Offline WebAudio-style SFX synthesizer for BallsWar videos.
 Mirrors src/audio/soundEngine.js completely offline into a 44.1 kHz 16-bit stereo WAV
 so the user's speakers stay completely silent during rendering.
 """

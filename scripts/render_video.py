@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ball VS Ball — Rapid Headless Highlight Video Pipeline
+BallsWar — Rapid Headless Highlight Video Pipeline
 
 Renders crisp, button-free fight highlight MP4s (default 9:16 1080x1920 vertical Shorts,
 with optional 1:1 and 16:9), complete with auto-scouted dramatic seeds, play-by-play captions,
@@ -350,7 +350,7 @@ def render_video(args) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Render a headless Ball VS Ball highlight video (zero PC interference).')
+    parser = argparse.ArgumentParser(description='Render a headless BallsWar highlight video (zero PC interference).')
     parser.add_argument('--p1', required=True, help='Team 1 ball ID (or comma-separated 2v2 duo, e.g. verity or verity,blade)')
     parser.add_argument('--p2', required=True, help='Team 2 ball ID (or comma-separated 2v2 duo, e.g. spider or spider,hook)')
     parser.add_argument('--out', default='', help='Output MP4 path (default: videos/<p1>_vs_<p2>.mp4)')

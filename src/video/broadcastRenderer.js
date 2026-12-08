@@ -225,7 +225,7 @@ export class BroadcastCompositor {
     ctx.textBaseline = 'middle';
     ctx.font = '900 22px "DejaVu Sans", system-ui, sans-serif';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('BALL VS BALL  •  ARENA HIGHLIGHT', W * 0.5, topY + 14);
+    ctx.fillText('BALLSWAR  •  ARENA HIGHLIGHT', W * 0.5, topY + 14);
     ctx.restore();
 
     const cardY = this.aspect === '9:16' ? 98 : 54;
