@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ball VS Ball — Headless Video Recorder</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #050814;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <script type="module">
+    import { FIXED_DT, PHASES, SUDDEN_DEATH_START_SEC } from './src/sim/constants.js';
+    import {
+      createSimForRun,
+      scoutDramaticSeed,
+      recordFightTimeline,
+      buildDirectorPlan,
+      formatSrt,
+    } from './src/video/director.js';
+    import { BroadcastCompositor } from './src/video/broadcastRenderer.js';
+
+    async function postError(err) {
+      try {
+        await fetch('/error', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ error: String(err?.stack || err) }),
+        });
+      } catch (_) {}
+    }
+
+    async function run() {
+      const job = await (await fetch('/job.json')).json();
+      const team1 = job.team1;
+      const team2 = job.team2;
+      const suddenDeathStart =
+        job.suddenDeathStart !== undefined ? job.suddenDeathStart : SUDDEN_DEATH_START_SEC;
+      const teamRelics = {
+        1: job.relics1 || [],
+        2: job.relics2 || [],
+      };
+
+      // 1. Scout dramatic seed (or use explicit seed)
+      let timeline;
+      let dramaScore = 0;
+      if (job.seed !== null && job.seed !== undefined) {
+        timeline = recordFightTimeline({
+          team1,
+          team2,
+          teamRelics,
+          suddenDeathStart,
+          seed: job.seed,
+        });
+      } else {
+        const scout = scoutDramaticSeed({
+          team1,
+          team2,
+          teamRelics,
+          suddenDeathStart,
+          attempts: job.scoutAttempts || 80,
+          baseSeed: job.baseSeed || 20261208,
+          preferWinner: job.preferWinner || 0,
+        });
+        timeline = scout.timeline;
+        dramaScore = scout.score;
+      }
+
+      // 2. Build director plan (time-remap, captions, audio events)
+      const plan = buildDirectorPlan(timeline, {
+        fps: job.fps || 60,
+        customCaptions: job.customCaptions || null,
+      });
+
+      const canvas = document.getElementById('stage');
+      const compositor = new BroadcastCompositor(canvas, { aspect: job.aspect || '9:16' });
+
+      // Notify Python server of exact dimensions & total frames before streaming
+      await fetch('/meta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          width: compositor.width,
+          height: compositor.height,
+          fps: plan.fps,
+          totalFrames: plan.totalFrames,
+          totalVideoSec: plan.totalVideoSec,
+          koVideoT: plan.koVideoT,
+          seed: timeline.seed,
+          dramaScore,
+          winner: timeline.winner,
+          winnerHp: timeline.winnerHp,
+          fightDurationSec: Number(timeline.durationSec.toFixed(2)),
+          maxStageReached: timeline.maxStageReached,
+          webHits: timeline.webHits,
+          leadChanges: timeline.leadChanges,
+          captions: plan.captions,
+          srt: formatSrt(plan.captions),
+          audioEvents: plan.audioEvents,
+        }),
+      });
+
+      // 3. Re-instantiate the EXACT deterministic ArenaSimulation via shared createSimForRun
+      const { sim } = createSimForRun({
+        team1,
+        team2,
+        teamRelics,
+        suddenDeathStart,
+        seed: timeline.seed,
+        angles1: timeline.angles1,
+        angles2: timeline.angles2,
+      });
+
+      const max1 = sim.balls.filter((b) => b.owner === 1).reduce((s, b) => s + b.maxHp, 0) || 100;
+      const max2 = sim.balls.filter((b) => b.owner === 2).reduce((s, b) => s + b.maxHp, 0) || 100;
+      compositor.resetHp(max1, max2);
+
+      const meta = {
+        team1,
+        team2,
+        theme: job.theme || 'classic',
+        trail: job.trail || 'default',
+        winner: timeline.winner,
+        winnerHp: timeline.winnerHp,
+        totalVideoSec: plan.totalVideoSec,
+      };
+
+      const ctx = compositor.ctx;
+      let simStepCount = 0;
+
+      // Helper to find active caption at videoT
+      function getCaptionAt(vT) {
+        for (let i = plan.captions.length - 1; i >= 0; i--) {
+          const c = plan.captions[i];
+          if (vT >= c.startT && vT <= c.endT) return c;
+        }
+        return null;
+      }
+
+      // 4. Stream frames deterministically to Python -> ffmpeg stdin
+      for (let i = 0; i < plan.frames.length; i++) {
+        const f = plan.frames[i];
+        const targetSteps = Math.round(f.simT / FIXED_DT);
+        while (simStepCount < targetSteps && sim.phase === PHASES.FIGHT) {
+          sim.step(FIXED_DT);
+          sim.consumeEvents();
+          simStepCount++;
+        }
+
+        compositor.renderFrame(sim, f, meta, getCaptionAt(f.videoT));
+
+        // Raw RGBA buffer transfers zero-encode straight into ffmpeg -f rawvideo
+        const imgData = ctx.getImageData(0, 0, compositor.width, compositor.height);
+        const res = await fetch(`/frame?idx=${i}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: imgData.data.buffer,
+        });
+        if (!res.ok) {
+          throw new Error(`Frame ${i} upload failed with status ${res.status}`);
+        }
+      }
+
+      const finalHpWin = Math.ceil(
+        sim.balls.filter((b) => b.owner === timeline.winner && b.hp > 0).reduce((s, b) => s + b.hp, 0)
+      );
+      if (sim.roundWinner !== timeline.winner || finalHpWin !== timeline.winnerHp) {
+        throw new Error(
+          `Replay drift detected: expected winner=${timeline.winner} (${timeline.winnerHp} HP), got winner=${sim.roundWinner} (${finalHpWin} HP)`
+        );
+      }
+
+      await fetch('/done', { method: 'POST', body: '{}' });
+    }
+
+    run().catch(postError);
+  </script>
+</body>
+</html>

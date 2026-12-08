@@ -60,6 +60,12 @@ import {
   getGauntletTower,
   getRelicExtraRerolls,
 } from '../src/sim/gauntlet.js';
+import {
+  buildDirectorPlan,
+  formatSrt,
+  recordFightTimeline,
+  scoutDramaticSeed,
+} from '../src/video/director.js';
 
 function assert(cond, msg) {
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
@@ -1058,6 +1064,34 @@ test('Hook Ball spins grapple claw, carries into wall slam, scales duration with
   sBlade.launchRound(0, Math.PI);
   const blades = sBlade.helpers.filter((h) => h.kind === 'blade');
   assert(blades.length === 2 && blades.every((b) => b.longBlade && b.orbitRadius === 118), 'Blade Ball must spawn 118px longBlades');
+});
+
+test('Video director scouts dramatic Verity vs Spider fight, builds monotonic slow-mo plan, captions & SRT', () => {
+  const { timeline, score } = scoutDramaticSeed({
+    team1: ['verity'],
+    team2: ['spider'],
+    attempts: 15,
+    baseSeed: 20261208,
+  });
+  assert(timeline && timeline.winner !== 0 && score > 0, `Scout must pick decisive exciting seed (score=${score})`);
+  const replay = recordFightTimeline({
+    team1: ['verity'],
+    team2: ['spider'],
+    seed: timeline.seed,
+  });
+  assert(
+    replay.winner === timeline.winner && replay.totalTicks === timeline.totalTicks,
+    'Video fight timeline must replay 100% deterministically'
+  );
+  const plan = buildDirectorPlan(timeline, { fps: 60 });
+  assert(plan.totalFrames > 180 && plan.captions.length >= 2, `Expected multi-caption highlight plan (caps=${plan.captions.length})`);
+  assert(plan.frames.some((f) => f.phase === 'slowmo') && plan.frames.some((f) => f.phase === 'outro'), 'Plan must include KO slow-mo and Victory outro');
+  for (let i = 1; i < plan.frames.length; i++) {
+    assert(plan.frames[i].simT >= plan.frames[i - 1].simT - 1e-9, 'Frame simT must be non-decreasing');
+  }
+  assert(plan.audioEvents.length >= 5, 'Plan must map simulation SFX events to videoTime');
+  const srt = formatSrt(plan.captions);
+  assert(srt.includes('-->') && srt.includes('KNOCKOUT'), 'SRT output must contain valid timecodes and KO caption');
 });
 
 let spiderWins = 0;

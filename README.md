@@ -50,3 +50,14 @@ gjs -m scripts/balance.mjs --dry-run # Inspect win rates without writing balance
 gjs -m scripts/balance.mjs --reset  # Reset all ball multipliers to 1.0
 ```
 
+## Headless Highlight Video Pipeline
+
+Render button-free, 60 FPS fight highlight MP4s (default **9:16 `1080×1920`** vertical Shorts, plus `1:1` and `16:9`) completely headlessly with zero desktop/audio interference (`nice -n 10`, `--headless=new --mute-audio`), auto-scouted dramatic fight seeds, play-by-play captions + `.srt`, KO slow-mo, and offline-synthesized SFX:
+
+```bash
+python3 scripts/render_video.py --p1 verity --p2 spider --out videos/verity_vs_spider.mp4
+python3 scripts/render_video.py --p1 hook --p2 blade --relics1 homing_ricochet --relics2 titan_growth
+python3 scripts/render_video.py --p1 verity,blade --p2 spider,hook --aspect 16:9 --theme cosmic_omega
+```
+
+
