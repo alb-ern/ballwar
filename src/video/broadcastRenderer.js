@@ -144,19 +144,20 @@ export class BroadcastCompositor {
 
     // Name + rarity
     const textX = isBlue ? px + portraitR + 18 : px - portraitR - 18;
+    const maxNameW = Math.max(120, w - (portraitR * 2 + 58));
     ctx.textAlign = isBlue ? 'left' : 'right';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 30px "Fredoka", "DejaVu Sans", system-ui, sans-serif';
+    ctx.font = '900 28px "Fredoka", "DejaVu Sans", system-ui, sans-serif';
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(teamDisplayName(teamIds), textX, y + 40);
+    ctx.fillText(teamDisplayName(teamIds), textX, y + 40, maxNameW);
 
-    ctx.font = '700 18px "DejaVu Sans", system-ui, sans-serif';
+    ctx.font = '700 17px "DejaVu Sans", system-ui, sans-serif';
     ctx.fillStyle = accent;
     const tag =
       def.id === 'verity' && stage > 1
         ? `STAGE ${stage} • ${stage === 3 ? '40 DMG!' : '10 DMG'}`
         : `${def.rarity.toUpperCase()} • ${def.archetype.toUpperCase()}`;
-    ctx.fillText(tag, textX, y + 72);
+    ctx.fillText(tag, textX, y + 72, maxNameW);
 
     // HP Bar + trailing damage drain bar
     const barX = x + 22;
@@ -393,9 +394,14 @@ export class BroadcastCompositor {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 44px "Fredoka", "DejaVu Sans", system-ui, sans-serif';
+    ctx.font = '900 42px "Fredoka", "DejaVu Sans", system-ui, sans-serif';
     ctx.fillStyle = '#fde047';
-    ctx.fillText(`${teamDisplayName(meta.team1).replace(/\s+Ball$/i, '').toUpperCase()}  VS  ${teamDisplayName(meta.team2).replace(/\s+Ball$/i, '').toUpperCase()}`, 0, -20);
+    ctx.fillText(
+      `${teamDisplayName(meta.team1).replace(/\s+Ball$/i, '').toUpperCase()}  VS  ${teamDisplayName(meta.team2).replace(/\s+Ball$/i, '').toUpperCase()}`,
+      0,
+      -20,
+      660
+    );
 
     ctx.font = '900 32px "DejaVu Sans", system-ui, sans-serif';
     ctx.fillStyle = '#f8fafc';
@@ -438,9 +444,9 @@ export class BroadcastCompositor {
     ctx.fillStyle = '#fde047';
     ctx.fillText('🏆  KNOCKOUT VICTORY  🏆', 0, 14);
 
-    ctx.font = '900 48px "Fredoka", "DejaVu Sans", system-ui, sans-serif';
+    ctx.font = '900 44px "Fredoka", "DejaVu Sans", system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`${teamDisplayName(winIds).toUpperCase()} WINS!`, 0, 66);
+    ctx.fillText(`${teamDisplayName(winIds).toUpperCase()} WINS!`, 0, 66, 620);
 
     ctx.font = '800 24px "DejaVu Sans", system-ui, sans-serif';
     ctx.fillStyle = accent;
