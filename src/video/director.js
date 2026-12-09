@@ -440,7 +440,7 @@ function buildIntroCaption(team1, team2) {
     ) {
       return {
         text: `${name1.toUpperCase()} vs ${name2.toUpperCase()}!`,
-        subtext: '300,000 years of braincells vs one polite AI — settle it in the pit',
+        subtext: '300,000 years of evolution vs one polite AI — place your bets',
         accent: '#fde047',
       };
     }

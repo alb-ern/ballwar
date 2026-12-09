@@ -62,7 +62,9 @@ export function getLayoutDimensions(aspect = '9:16') {
 export class BroadcastCompositor {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = opts.willReadFrequently
+      ? canvas.getContext('2d', { willReadFrequently: true })
+      : canvas.getContext('2d');
     const dims = getLayoutDimensions(opts.aspect || '9:16');
     this.width = dims.width;
     this.height = dims.height;
@@ -76,6 +78,32 @@ export class BroadcastCompositor {
     this.arenaCanvas.height = this.arenaPx;
     this.arenaCtx = this.arenaCanvas.getContext('2d');
 
+    // Pre-render static full-frame backdrop gradients once for fast headless frame streaming
+    this.bgCanvas = document.createElement('canvas');
+    this.bgCanvas.width = this.width;
+    this.bgCanvas.height = this.height;
+    const bctx = this.bgCanvas.getContext('2d');
+    const W = this.width;
+    const H = this.height;
+    const bg = bctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#050814');
+    bg.addColorStop(0.5, '#0b1224');
+    bg.addColorStop(1, '#060a16');
+    bctx.fillStyle = bg;
+    bctx.fillRect(0, 0, W, H);
+
+    const g1 = bctx.createRadialGradient(W * 0.14, H * 0.15, 20, W * 0.14, H * 0.15, W * 0.65);
+    g1.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+    g1.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    bctx.fillStyle = g1;
+    bctx.fillRect(0, 0, W, H);
+
+    const g2 = bctx.createRadialGradient(W * 0.86, H * 0.15, 20, W * 0.86, H * 0.15, W * 0.65);
+    g2.addColorStop(0, 'rgba(244, 63, 94, 0.22)');
+    g2.addColorStop(1, 'rgba(244, 63, 94, 0)');
+    bctx.fillStyle = g2;
+    bctx.fillRect(0, 0, W, H);
+
     this.smoothHp = { 1: 100, 2: 100 };
     this.trailHp = { 1: 100, 2: 100 };
   }
@@ -85,29 +113,20 @@ export class BroadcastCompositor {
     this.trailHp = { 1: max1, 2: max2 };
   }
 
+  stepHpTrackers(sim, team1, team2) {
+    const hp1 = teamHpInfo(sim, 1, team1);
+    const hp2 = teamHpInfo(sim, 2, team2);
+    this.smoothHp[1] += (hp1.hp - this.smoothHp[1]) * 0.35;
+    this.smoothHp[2] += (hp2.hp - this.smoothHp[2]) * 0.35;
+    this.trailHp[1] = Math.max(hp1.hp, this.trailHp[1] - 0.55);
+    this.trailHp[2] = Math.max(hp2.hp, this.trailHp[2] - 0.55);
+    return { hp1, hp2 };
+  }
+
   drawBackdrop(d1, d2, sim, videoT) {
     const ctx = this.ctx;
     const { width: W, height: H } = this;
-
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#050814');
-    bg.addColorStop(0.5, '#0b1224');
-    bg.addColorStop(1, '#060a16');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle colored corner glows matching fighters
-    const g1 = ctx.createRadialGradient(W * 0.14, H * 0.15, 20, W * 0.14, H * 0.15, W * 0.65);
-    g1.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-    g1.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, W, H);
-
-    const g2 = ctx.createRadialGradient(W * 0.86, H * 0.15, 20, W * 0.86, H * 0.15, W * 0.65);
-    g2.addColorStop(0, 'rgba(244, 63, 94, 0.22)');
-    g2.addColorStop(1, 'rgba(244, 63, 94, 0)');
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(this.bgCanvas, 0, 0);
 
     if (sim.suddenDeathActive) {
       const pulse = 0.08 + 0.06 * Math.sin(videoT * 7.5);
@@ -496,11 +515,15 @@ export class BroadcastCompositor {
       captionRect = { x: 40, y: ay + 698, w: W - 80, h: H - (ay + 716) };
     }
 
-    // 4. Outer arena glow + rounded clip blit
+    // 4. Outer arena glow + rounded clip blit (layered strokes avoid expensive full-arena shadowBlur)
     ctx.save();
-    ctx.shadowColor = sim.suddenDeathActive ? 'rgba(244, 63, 94, 0.55)' : 'rgba(56, 189, 248, 0.35)';
-    ctx.shadowBlur = 32;
     roundRectPath(ctx, arenaRect.x, arenaRect.y, arenaRect.size, arenaRect.size, 26);
+    ctx.lineWidth = 24;
+    ctx.strokeStyle = sim.suddenDeathActive ? 'rgba(244, 63, 94, 0.16)' : 'rgba(56, 189, 248, 0.12)';
+    ctx.stroke();
+    ctx.lineWidth = 11;
+    ctx.strokeStyle = sim.suddenDeathActive ? 'rgba(244, 63, 94, 0.28)' : 'rgba(56, 189, 248, 0.22)';
+    ctx.stroke();
     ctx.fillStyle = '#090d16';
     ctx.fill();
     ctx.restore();

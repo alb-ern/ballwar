@@ -26,16 +26,40 @@
       buildDirectorPlan,
       formatSrt,
     } from './src/video/director.js';
-    import { BroadcastCompositor } from './src/video/broadcastRenderer.js';
+    import { BroadcastCompositor, getLayoutDimensions } from './src/video/broadcastRenderer.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('mode') || 'raw';
+    const workerIdx = Number(params.get('worker') || 0);
 
     async function postError(err) {
       try {
-        await fetch('/error', {
+        await fetch(`/error?mode=${encodeURIComponent(mode)}&worker=${workerIdx}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ error: String(err?.stack || err) }),
         });
       } catch (_) {}
+    }
+
+    async function pickH264Codec(width, height, fps) {
+      if (typeof VideoEncoder === 'undefined') return null;
+      const candidates = ['avc1.640028', 'avc1.4d0028', 'avc1.420028'];
+      for (const codec of candidates) {
+        try {
+          const res = await VideoEncoder.isConfigSupported({
+            codec,
+            width,
+            height,
+            bitrate: 4_500_000,
+            framerate: fps,
+            latencyMode: 'realtime',
+            avc: { format: 'annexb' },
+          });
+          if (res.supported) return codec;
+        } catch (_) {}
+      }
+      return null;
     }
 
     async function run() {
@@ -48,17 +72,22 @@
         1: job.relics1 || [],
         2: job.relics2 || [],
       };
+      const aspect = job.aspect || '9:16';
+      const fps = job.fps || 60;
 
-      // 1. Scout dramatic seed (or use explicit seed)
+      // 1. Scout dramatic seed (or replay explicit/resolved seed deterministically)
       let timeline;
       let dramaScore = 0;
-      if (job.seed !== null && job.seed !== undefined) {
+      const effectiveSeed =
+        job.resolvedSeed !== null && job.resolvedSeed !== undefined ? job.resolvedSeed : job.seed;
+
+      if (effectiveSeed !== null && effectiveSeed !== undefined) {
         timeline = recordFightTimeline({
           team1,
           team2,
           teamRelics,
           suddenDeathStart,
-          seed: job.seed,
+          seed: effectiveSeed,
         });
       } else {
         const scout = scoutDramaticSeed({
@@ -76,37 +105,75 @@
 
       // 2. Build director plan (time-remap, captions, audio events)
       const plan = buildDirectorPlan(timeline, {
-        fps: job.fps || 60,
+        fps,
         customCaptions: job.customCaptions || null,
       });
 
-      const canvas = document.getElementById('stage');
-      const compositor = new BroadcastCompositor(canvas, { aspect: job.aspect || '9:16' });
+      const dims = getLayoutDimensions(aspect);
 
-      // Notify Python server of exact dimensions & total frames before streaming
-      await fetch('/meta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          width: compositor.width,
-          height: compositor.height,
-          fps: plan.fps,
-          totalFrames: plan.totalFrames,
-          totalVideoSec: plan.totalVideoSec,
-          koVideoT: plan.koVideoT,
-          seed: timeline.seed,
-          dramaScore,
-          winner: timeline.winner,
-          winnerHp: timeline.winnerHp,
-          fightDurationSec: Number(timeline.durationSec.toFixed(2)),
-          maxStageReached: timeline.maxStageReached,
-          webHits: timeline.webHits,
-          leadChanges: timeline.leadChanges,
-          captions: plan.captions,
-          srt: formatSrt(plan.captions),
-          audioEvents: plan.audioEvents,
-        }),
+      // Fast metadata-only pass for parallel WebCodecs orchestrator
+      if (mode === 'meta') {
+        const h264Codec = await pickH264Codec(dims.width, dims.height, plan.fps);
+        await fetch('/meta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            width: dims.width,
+            height: dims.height,
+            fps: plan.fps,
+            totalFrames: plan.totalFrames,
+            totalVideoSec: plan.totalVideoSec,
+            koVideoT: plan.koVideoT,
+            seed: timeline.seed,
+            dramaScore,
+            winner: timeline.winner,
+            winnerHp: timeline.winnerHp,
+            fightDurationSec: Number(timeline.durationSec.toFixed(2)),
+            maxStageReached: timeline.maxStageReached,
+            webHits: timeline.webHits,
+            leadChanges: timeline.leadChanges,
+            captions: plan.captions,
+            srt: formatSrt(plan.captions),
+            audioEvents: plan.audioEvents,
+            webcodecsCodec: h264Codec,
+          }),
+        });
+        await fetch('/done?mode=meta', { method: 'POST', body: '{}' });
+        return;
+      }
+
+      const canvas = document.getElementById('stage');
+      const useRawMode = mode === 'raw';
+      const compositor = new BroadcastCompositor(canvas, {
+        aspect,
+        willReadFrequently: useRawMode,
       });
+
+      if (useRawMode) {
+        await fetch('/meta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            width: compositor.width,
+            height: compositor.height,
+            fps: plan.fps,
+            totalFrames: plan.totalFrames,
+            totalVideoSec: plan.totalVideoSec,
+            koVideoT: plan.koVideoT,
+            seed: timeline.seed,
+            dramaScore,
+            winner: timeline.winner,
+            winnerHp: timeline.winnerHp,
+            fightDurationSec: Number(timeline.durationSec.toFixed(2)),
+            maxStageReached: timeline.maxStageReached,
+            webHits: timeline.webHits,
+            leadChanges: timeline.leadChanges,
+            captions: plan.captions,
+            srt: formatSrt(plan.captions),
+            audioEvents: plan.audioEvents,
+          }),
+        });
+      }
 
       // 3. Re-instantiate the EXACT deterministic ArenaSimulation via shared createSimForRun
       const { sim } = createSimForRun({
@@ -133,10 +200,6 @@
         totalVideoSec: plan.totalVideoSec,
       };
 
-      const ctx = compositor.ctx;
-      let simStepCount = 0;
-
-      // Helper to find active caption at videoT
       function getCaptionAt(vT) {
         for (let i = plan.captions.length - 1; i >= 0; i--) {
           const c = plan.captions[i];
@@ -145,19 +208,122 @@
         return null;
       }
 
-      // 4. Stream frames deterministically to Python -> ffmpeg stdin
-      for (let i = 0; i < plan.frames.length; i++) {
-        const f = plan.frames[i];
-        const targetSteps = Math.round(f.simT / FIXED_DT);
+      let simStepCount = 0;
+      function advanceSimTo(targetSimT) {
+        const targetSteps = Math.round(targetSimT / FIXED_DT);
         while (simStepCount < targetSteps && sim.phase === PHASES.FIGHT) {
           sim.step(FIXED_DT);
           sim.consumeEvents();
           simStepCount++;
         }
+      }
 
+      // 4A. Fast WebCodecs H.264 Annex-B segment worker mode
+      if (mode === 'worker') {
+        const startFrame = Math.max(0, Number(params.get('start') || 0));
+        const endParam = Number(params.get('end') || plan.frames.length);
+        const endFrame = Math.min(plan.frames.length, endParam > 0 ? endParam : plan.frames.length);
+
+        const codec = job.webcodecsCodec || (await pickH264Codec(compositor.width, compositor.height, plan.fps));
+        if (!codec) {
+          throw new Error('WebCodecs H.264 VideoEncoder is not available in this browser.');
+        }
+
+        // Fast-forward sim & HP smooth/trail trackers identically to startFrame (zero seam pop!)
+        for (let i = 0; i < startFrame; i++) {
+          advanceSimTo(plan.frames[i].simT);
+          compositor.stepHpTrackers(sim, team1, team2);
+        }
+
+        const encodedChunks = [];
+        let totalBytes = 0;
+        let encError = null;
+        const encoder = new VideoEncoder({
+          output(chunk) {
+            const buf = new Uint8Array(chunk.byteLength);
+            chunk.copyTo(buf);
+            encodedChunks.push(buf);
+            totalBytes += buf.byteLength;
+          },
+          error(e) {
+            encError = e;
+          },
+        });
+
+        encoder.configure({
+          codec,
+          width: compositor.width,
+          height: compositor.height,
+          bitrate: 4_500_000,
+          framerate: plan.fps,
+          latencyMode: 'realtime',
+          avc: { format: 'annexb' },
+        });
+
+        const frameDurUs = Math.round(1_000_000 / plan.fps);
+        for (let i = startFrame; i < endFrame; i++) {
+          if (encError) throw encError;
+          const f = plan.frames[i];
+          advanceSimTo(f.simT);
+          compositor.renderFrame(sim, f, meta, getCaptionAt(f.videoT));
+
+          const relIdx = i - startFrame;
+          const vf = new VideoFrame(canvas, {
+            timestamp: relIdx * frameDurUs,
+            duration: frameDurUs,
+          });
+          encoder.encode(vf, { keyFrame: relIdx === 0 || relIdx % plan.fps === 0 });
+          vf.close();
+
+          if (encoder.encodeQueueSize > 8) {
+            while (encoder.encodeQueueSize > 4) {
+              await new Promise((r) => setTimeout(r, 1));
+            }
+          }
+        }
+
+        await encoder.flush();
+        encoder.close();
+        if (encError) throw encError;
+
+        // Verify deterministic replay integrity on the final segment
+        if (endFrame === plan.frames.length) {
+          const finalHpWin = Math.ceil(
+            sim.balls.filter((b) => b.owner === timeline.winner && b.hp > 0).reduce((s, b) => s + b.hp, 0)
+          );
+          if (sim.roundWinner !== timeline.winner || finalHpWin !== timeline.winnerHp) {
+            throw new Error(
+              `Replay drift detected: expected winner=${timeline.winner} (${timeline.winnerHp} HP), got winner=${sim.roundWinner} (${finalHpWin} HP)`
+            );
+          }
+        }
+
+        const joined = new Uint8Array(totalBytes);
+        let offset = 0;
+        for (const c of encodedChunks) {
+          joined.set(c, offset);
+          offset += c.byteLength;
+        }
+
+        const count = endFrame - startFrame;
+        const res = await fetch(`/chunk?worker=${workerIdx}&frames=${count}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: joined.buffer,
+        });
+        if (!res.ok) {
+          throw new Error(`Chunk upload failed for worker ${workerIdx} with status ${res.status}`);
+        }
+        return;
+      }
+
+      // 4B. Legacy Raw RGBA streaming fallback (--encoder raw)
+      const ctx = compositor.ctx;
+      for (let i = 0; i < plan.frames.length; i++) {
+        const f = plan.frames[i];
+        advanceSimTo(f.simT);
         compositor.renderFrame(sim, f, meta, getCaptionAt(f.videoT));
 
-        // Raw RGBA buffer transfers zero-encode straight into ffmpeg -f rawvideo
         const imgData = ctx.getImageData(0, 0, compositor.width, compositor.height);
         const res = await fetch(`/frame?idx=${i}`, {
           method: 'POST',
@@ -178,7 +344,7 @@
         );
       }
 
-      await fetch('/done', { method: 'POST', body: '{}' });
+      await fetch('/done?mode=raw', { method: 'POST', body: '{}' });
     }
 
     run().catch(postError);
