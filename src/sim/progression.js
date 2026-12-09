@@ -250,7 +250,7 @@ export const BOUNTY_DEFS = Object.freeze([
   {
     id: 'play_meme_2',
     title: 'Meme Lord',
-    desc: 'Fight 2 rounds using a Meme ball (#101–#130).',
+    desc: 'Fight 2 rounds using a Meme ball (#101–#131).',
     target: 2,
     sparks: 80,
     xp: 55,

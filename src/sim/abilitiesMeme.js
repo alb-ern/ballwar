@@ -1909,4 +1909,147 @@ export const MEME_ABILITY_HANDLERS = {
       sim.emitText(ball.x, ball.y - ball.radius - 10, '*WHEEZE*', '#a3e635');
     },
   },
+
+  /** 131. Human Intelligence Ball: Intuitive Synapse Sparks, wall Brainwaves, Eureka bursts & Adrenaline clutch! */
+  humanintelligence: {
+    onInit(sim, ball) {
+      ball.state = {
+        sparkTimer: 0.95,
+        wallCd: 0,
+        hitsTaken: 0,
+        eurekaCd: 0,
+        adrenalineUsed: false,
+        flowTimer: 0,
+      };
+    },
+    onUpdate(sim, ball, dt) {
+      ball.state.wallCd = Math.max(0, ball.state.wallCd - dt);
+      ball.state.eurekaCd = Math.max(0, ball.state.eurekaCd - dt);
+      if (ball.state.flowTimer > 0) {
+        ball.state.flowTimer = Math.max(0, ball.state.flowTimer - dt);
+      }
+
+      // Adrenaline / Flow State clutch when dropping to <= 40% HP
+      if (!ball.state.adrenalineUsed && ball.hp > 0 && ball.hp <= ball.maxHp * 0.4) {
+        ball.state.adrenalineUsed = true;
+        ball.state.flowTimer = 4.5;
+        ball.hp = Math.min(ball.maxHp, ball.hp + 5);
+        sim.scaleBallSpeed(ball, 1.1);
+        sim.addHazard(
+          {
+            kind: 'shockwave',
+            owner: ball.owner,
+            x: ball.x,
+            y: ball.y,
+            radius: ball.radius + 14,
+            maxRadius: 205,
+            dmg: 6.5,
+            hitIds: {},
+            ttl: 0.34,
+            color: '#fde047',
+          },
+          4
+        );
+        sim.emitText(ball.x, ball.y - ball.radius - 14, 'ADRENALINE!! ⚡', '#fde047');
+        sim.addParticleBurst(ball.x, ball.y, '#fde047', 16);
+        sim.triggerShake(7, 0.18);
+        sim.emitEvent('ability', { kind: 'explode', owner: ball.owner });
+      }
+
+      // Periodic Synapse Spark volley (slightly faster in Flow State)
+      ball.state.sparkTimer -= dt;
+      if (ball.state.sparkTimer <= 0) {
+        const inFlow = ball.state.flowTimer > 0;
+        ball.state.sparkTimer = inFlow ? 1.2 : 1.55;
+        const a = aimAngleToEnemy(sim, ball, 0.08);
+        const count = inFlow ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          const spread = count === 2 ? (i === 0 ? -0.2 : 0.2) : 0;
+          const ang = a + spread;
+          sim.addProjectile({
+            kind: 'orb',
+            owner: ball.owner,
+            x: ball.x + Math.cos(ang) * (ball.radius + 8),
+            y: ball.y + Math.sin(ang) * (ball.radius + 8),
+            vx: Math.cos(ang) * 510,
+            vy: Math.sin(ang) * 510,
+            radius: 10,
+            dmg: 6.0,
+            homing: 1.15,
+            bouncesLeft: 1,
+            ttl: 2.0,
+            color: i === 0 ? '#fde047' : '#f472b6',
+          });
+        }
+        sim.addParticleBurst(ball.x, ball.y, '#f472b6', 5);
+        sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
+      }
+    },
+    onWallHit(sim, ball) {
+      if (ball.state.wallCd > 0) return;
+      ball.state.wallCd = 1.9;
+      // Improvised flanking Brainwave orb on wall ricochet
+      const a = aimAngleToEnemy(sim, ball, 0.2);
+      sim.addProjectile({
+        kind: 'orb',
+        owner: ball.owner,
+        x: ball.x + Math.cos(a) * (ball.radius + 8),
+        y: ball.y + Math.sin(a) * (ball.radius + 8),
+        vx: Math.cos(a) * 460,
+        vy: Math.sin(a) * 460,
+        radius: 11,
+        dmg: 5.2,
+        homing: 1.4,
+        bouncesLeft: 1,
+        ttl: 2.0,
+        color: '#818cf8',
+      });
+      sim.emitText(ball.x, ball.y - ball.radius - 10, 'BRAINWAVE!', '#a5b4fc');
+    },
+    onTakeDamage(sim, ball, amount) {
+      if (amount <= 0 || ball.hp <= 0 || ball.state.eurekaCd > 0) return;
+      ball.state.hitsTaken += 1;
+      if (ball.state.hitsTaken % 3 === 0) {
+        ball.state.eurekaCd = 1.8;
+        ball.hp = Math.min(ball.maxHp, ball.hp + 3);
+        sim.addHazard(
+          {
+            kind: 'shockwave',
+            owner: ball.owner,
+            x: ball.x,
+            y: ball.y,
+            radius: ball.radius + 10,
+            maxRadius: 225,
+            dmg: 8.0,
+            hitIds: {},
+            ttl: 0.36,
+            color: '#f472b6',
+          },
+          4
+        );
+        const baseA = aimAngleToEnemy(sim, ball, 0);
+        for (const off of [-0.36, 0, 0.36]) {
+          const ang = baseA + off;
+          sim.addProjectile({
+            kind: 'orb',
+            owner: ball.owner,
+            x: ball.x + Math.cos(ang) * (ball.radius + 8),
+            y: ball.y + Math.sin(ang) * (ball.radius + 8),
+            vx: Math.cos(ang) * 475,
+            vy: Math.sin(ang) * 475,
+            radius: 9,
+            dmg: 4.2,
+            homing: 0.85,
+            bouncesLeft: 1,
+            ttl: 1.7,
+            color: '#fde047',
+          });
+        }
+        sim.emitText(ball.x, ball.y - ball.radius - 14, 'EUREKA!! 💡', '#fde047');
+        sim.addParticleBurst(ball.x, ball.y, '#fde047', 14);
+        sim.triggerShake(6, 0.16);
+        sim.emitEvent('ability', { kind: 'explode', owner: ball.owner });
+      }
+    },
+  },
 };

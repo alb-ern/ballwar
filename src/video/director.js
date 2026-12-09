@@ -238,7 +238,7 @@ export function recordFightTimeline(config) {
       if (!txt || /^[+-]?\d+$/.test(txt)) continue;
       if (/^(STAGE 2|MONSTER|SUDDEN DEATH|WALL SLAM)/i.test(txt)) continue;
       if (
-        /REBIRTH|NUKE|BOOM|SHACKLED|FROZEN|BLADES|HOOKED|TOP 20|SPLIT|REFLECT|GLITCH|JACKPOT|MEGA|CHOMP|QUARANTINE|METEOR|WAAAH|FUSION|ACHOO|COUGH|PORD|PLECCATIVE|KEIS|EUROPA|BAYRAKTAR|KATYUSHA|WINTER|EAGLE STRIKE|GREAT WALL|STEADFAST/i.test(
+        /REBIRTH|NUKE|BOOM|SHACKLED|FROZEN|BLADES|HOOKED|TOP 20|SPLIT|REFLECT|GLITCH|JACKPOT|MEGA|CHOMP|QUARANTINE|METEOR|WAAAH|FUSION|ACHOO|COUGH|PORD|PLECCATIVE|KEIS|EUROPA|BAYRAKTAR|KATYUSHA|WINTER|EAGLE STRIKE|GREAT WALL|STEADFAST|EUREKA|ADRENALINE|CAN'T HELP/i.test(
           txt
         )
       ) {
@@ -434,15 +434,25 @@ function buildIntroCaption(team1, team2) {
         accent: '#fde047',
       };
     }
+    if (
+      (d1.id === 'humanintelligence' && d2.id === 'claude') ||
+      (d1.id === 'claude' && d2.id === 'humanintelligence')
+    ) {
+      return {
+        text: `${name1.toUpperCase()} vs ${name2.toUpperCase()}!`,
+        subtext: '300,000 years of braincells vs one polite AI — settle it in the pit',
+        accent: '#fde047',
+      };
+    }
     return {
       text: `${name1.toUpperCase()} vs ${name2.toUpperCase()}!`,
-      subtext: `${d1.archetype} (${d1.rarity}) vs ${d2.archetype} (${d2.rarity})`,
+      subtext: `${d1.archetype} vs ${d2.archetype} — place your bets`,
       accent: '#38bdf8',
     };
   }
   return {
     text: `${name1.toUpperCase()} vs ${name2.toUpperCase()}!`,
-    subtext: '2v2 Arena Clash — no mercy!',
+    subtext: '2v2 Arena Clash — chaos only',
     accent: '#38bdf8',
   };
 }
@@ -459,21 +469,21 @@ function describeHighlight(h, team1, team2) {
       const who = ownerName(h.owner);
       if (h.stage >= 3) {
         return {
-          text: `MONSTER FORM!! ${who.toUpperCase()} HITS STAGE 3!`,
-          subtext: `Massive ${h.radius}px size — ${h.dmg} contact DMG per hit!`,
+          text: `BOSS MUSIC STARTS! ${who.toUpperCase()} HITS STAGE 3!`,
+          subtext: `Massive ${h.radius}px unit — ${h.dmg} contact DMG per smack`,
           accent: '#ef4444',
         };
       }
       return {
-        text: `${who.toUpperCase()} EVOLVES → STAGE ${h.stage}!`,
-        subtext: `Growing bigger (${h.radius}px) & hits for ${h.dmg} DMG!`,
+        text: `${who.toUpperCase()} LEVELS UP → STAGE ${h.stage}!`,
+        subtext: `Getting bigger (${h.radius}px) & hitting for ${h.dmg} DMG`,
         accent: '#fbbf24',
       };
     }
     case 'web_setup':
       return {
-        text: `${ownerName(h.owner)} weaves a web trap!`,
-        subtext: 'Every wall bounce stretches a 6-DMG tripwire across the arena',
+        text: `${ownerName(h.owner)} sets up a web trap!`,
+        subtext: 'Every wall bounce stretches another 6-DMG tripwire',
         accent: '#a78bfa',
       };
     case 'web_hit': {
@@ -481,14 +491,14 @@ function describeHighlight(h, team1, team2) {
       const trapper = ownerName(h.sourceOwner);
       if (h.count <= 1) {
         return {
-          text: `${victim} snaps ${trapper}'s web line!`,
-          subtext: `Tripwire shreds for -${h.amount} HP!`,
+          text: `${victim} walks right into ${trapper}'s web!`,
+          subtext: `Tripwire slices for -${h.amount} HP`,
           accent: '#c084fc',
         };
       }
       return {
-        text: `${trapper}'s webs are shredding ${victim}!`,
-        subtext: `${h.count} web traps triggered so far`,
+        text: `${trapper}'s webs are farming ${victim}!`,
+        subtext: `${h.count} tripwires triggered so far`,
         accent: '#a78bfa',
       };
     }
@@ -496,53 +506,58 @@ function describeHighlight(h, team1, team2) {
       const attacker = ownerName(h.sourceOwner);
       const victim = ownerName(h.targetOwner);
       return {
-        text: `HUGE -${h.amount} HP HIT BY ${attacker.toUpperCase()}!`,
-        subtext: `${victim} gets rocked across the arena!`,
+        text: `OUCH! -${h.amount} HP FROM ${attacker.toUpperCase()}!`,
+        subtext: `${victim} felt that one in its soul`,
         accent: h.amount >= 30 ? '#ef4444' : ownerAccent(h.sourceOwner),
       };
     }
     case 'wall_slam':
       return {
-        text: `BRUTAL WALL SLAM! -${h.amount} HP!`,
-        subtext: `${ownerName(h.sourceOwner)} slams ${ownerName(h.targetOwner)} into the wall!`,
+        text: `WALL SLAM! -${h.amount} HP!`,
+        subtext: `${ownerName(h.sourceOwner)} folds ${ownerName(h.targetOwner)} into the arena wall`,
         accent: '#f97316',
       };
     case 'sudden_death':
       return {
-        text: 'SUDDEN DEATH! ARENA SHRINKING!',
-        subtext: 'Nowhere left to hide — walls closing in fast!',
+        text: 'SUDDEN DEATH! WALLS CLOSING IN!',
+        subtext: 'No more running — settle it right now',
         accent: '#f43f5e',
       };
     case 'lead_change':
       return {
         text: `${ownerName(h.owner)} steals the lead!`,
-        subtext: `${n1} ${h.hp1} HP  vs  ${n2} ${h.hp2} HP`,
+        subtext: `Plot twist: ${n1} ${h.hp1} HP  vs  ${n2} ${h.hp2} HP`,
         accent: ownerAccent(h.owner),
       };
     case 'low_hp':
       return {
         text: `${ownerName(h.owner)} drops to ${h.hp} HP!`,
-        subtext: `${otherName(h.owner)} smells blood — can ${ownerName(h.owner)} clutch?!`,
+        subtext: `${otherName(h.owner)} smells victory — plot armor check?!`,
         accent: '#f43f5e',
       };
     case 'comeback':
       return {
-        text: `UNREAL COMEBACK BY ${ownerName(h.owner).toUpperCase()}!`,
-        subtext: 'Back from the brink to take control!',
+        text: `${ownerName(h.owner).toUpperCase()} REFUSES TO LOSE!`,
+        subtext: 'Main character arc just kicked in',
         accent: '#4ade80',
       };
     case 'multiply':
       return {
         text: `${ownerName(h.owner)} multiplies! (${h.count} active)`,
-        subtext: 'Swarming the arena!',
+        subtext: 'Okay that feels slightly unfair',
         accent: '#34d399',
       };
-    case 'callout':
+    case 'callout': {
+      let sub = 'Signature move just went off!';
+      if (/EUREKA/i.test(h.text)) sub = 'Neuron activation — big brain shockwave!';
+      else if (/ADRENALINE/i.test(h.text)) sub = 'Fight-or-flight kicked in — clutch mode!';
+      else if (/CAN'T HELP/i.test(h.text)) sub = 'Politely refused that hit & beamed back';
       return {
         text: `${h.text}`,
-        subtext: 'Signature ability triggered!',
+        subtext: sub,
         accent: h.color || '#facc15',
       };
+    }
     default:
       return null;
   }
@@ -742,8 +757,8 @@ export function buildDirectorPlan(tl, opts = {}) {
       chosen.push({
         startT: Math.max(lastMid.endT + 0.05, slowStartVideoT - 0.9),
         endT: koVideoT - 0.05,
-        text: 'FINAL BLOW INCOMING!!',
-        subtext: 'One hit decides it all!',
+        text: 'ONE HIT DECIDES IT ALL!',
+        subtext: 'Hold your breath...',
         accent: '#facc15',
         priority: 9,
       });
@@ -751,11 +766,14 @@ export function buildDirectorPlan(tl, opts = {}) {
 
     const totalVideoSec = frames.length * dtFrame;
     const winLabel = tl.winner === 1 ? teamLabel(tl.team1) : teamLabel(tl.team2);
+    const closeFinish = tl.winnerHp <= 12;
     chosen.push({
       startT: koVideoT,
       endT: totalVideoSec,
-      text: `KNOCKOUT! ${winLabel.toUpperCase()} WINS!`,
-      subtext: `Survived with ${tl.winnerHp} HP left`,
+      text: closeFinish ? `${winLabel.toUpperCase()} BARELY WINS!` : `KO! ${winLabel.toUpperCase()} TAKES IT!`,
+      subtext: closeFinish
+        ? `Survived on ${tl.winnerHp} HP — way too close!`
+        : `Still standing with ${tl.winnerHp} HP left`,
       accent: tl.winner === 1 ? '#38bdf8' : '#fb7185',
       priority: 10,
     });

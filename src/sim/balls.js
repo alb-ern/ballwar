@@ -2092,6 +2092,22 @@ export const BALL_DEFS = [
     details: 'Sputters toxic Cough-Fallout clouds on wall bounces, lobs wheezing poison mini-bombs, and accidentally COUGH-DETONATES every 3rd wheeze!',
     aimHint: 'bank',
   },
+  {
+    id: 'humanintelligence',
+    name: 'Human Intelligence Ball',
+    rarity: 'Mythic',
+    archetype: 'Neural Spark',
+    hp: 100,
+    radius: 50,
+    speed: 345,
+    contactDmg: 0,
+    primaryColor: '#f472b6',
+    secondaryColor: '#6366f1',
+    accentColor: '#fde047',
+    quote: '"Wait... I have an idea!" Learns from every hit, sparks Eureka bursts & clutches on Adrenaline.',
+    details: 'Fires intuitive curving Synapse Sparks, improvises flanking Brainwaves off walls, triggers a healing EUREKA!! shockwave every 3 hits taken, and surges into Adrenaline Flow State below 40 HP.',
+    aimHint: 'direct',
+  },
 ];
 
 export const BALL_MAP = Object.freeze(

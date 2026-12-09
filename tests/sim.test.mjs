@@ -80,9 +80,9 @@ function test(name, fn) {
 
 const log = typeof print === 'function' ? print : console.log;
 
-test('Roster contains 130 unique balls with valid rarities, handlers, and 100-HP standard', () => {
+test('Roster contains 131 unique balls with valid rarities, handlers, and 100-HP standard', () => {
   assert(SUDDEN_DEATH_START_SEC === 30, `Expected SUDDEN_DEATH_START_SEC === 30, got ${SUDDEN_DEATH_START_SEC}`);
-  assert(BALL_DEFS.length === 130, `Expected 130 balls, got ${BALL_DEFS.length}`);
+  assert(BALL_DEFS.length === 131, `Expected 131 balls, got ${BALL_DEFS.length}`);
   const seen = new Set();
   const expectedHp = { cell: 15, berserker: 135, micro: 70, coughingbaby: 55 };
   const contactIds = new Set([
@@ -1091,7 +1091,43 @@ test('Video director scouts dramatic Verity vs Spider fight, builds monotonic sl
   }
   assert(plan.audioEvents.length >= 5, 'Plan must map simulation SFX events to videoTime');
   const srt = formatSrt(plan.captions);
-  assert(srt.includes('-->') && srt.includes('KNOCKOUT'), 'SRT output must contain valid timecodes and KO caption');
+  assert(
+    srt.includes('-->') && /(KO!|BARELY WINS!|TAKES IT!|KNOCKOUT)/i.test(srt),
+    'SRT output must contain valid timecodes and KO caption'
+  );
+});
+
+test('Human Intelligence Ball triggers Brainwave on wall hit, Eureka on 3rd hit, and Adrenaline below 40% HP', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 4242 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('humanintelligence', 'claude');
+  sim.launchRound(0, Math.PI);
+  const human = sim.balls.find((b) => b.ballId === 'humanintelligence');
+  assert(human && human.hp === 100, 'Human Intelligence Ball must start at 100 HP');
+
+  // Step 2s so Synapse Sparks fire
+  for (let i = 0; i < 120; i++) sim.step(FIXED_DT);
+  assert(
+    sim.projectiles.some((p) => p.owner === 1) || sim.floatingTexts.length > 0,
+    'Human Intelligence Ball should fire Synapse Sparks or Brainwaves'
+  );
+
+  // Deal 3 hits to trigger Eureka!! shockwave + heal
+  sim.dealDamage(human, 8, 2, 'test1');
+  sim.dealDamage(human, 8, 2, 'test2');
+  sim.dealDamage(human, 8, 2, 'test3');
+  assert(
+    sim.floatingTexts.some((ft) => /EUREKA/i.test(ft.text)),
+    'Human Intelligence Ball must trigger EUREKA!! on 3rd hit taken'
+  );
+
+  // Drop HP below 40 to trigger Adrenaline Flow State
+  human.hp = 35;
+  sim.step(FIXED_DT);
+  assert(
+    human.state.adrenalineUsed && human.hp > 35 && sim.floatingTexts.some((ft) => /ADRENALINE/i.test(ft.text)),
+    'Human Intelligence Ball must trigger ADRENALINE!! clutch heal & Flow State at <=40 HP'
+  );
 });
 
 let spiderWins = 0;

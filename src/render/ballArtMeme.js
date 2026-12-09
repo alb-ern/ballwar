@@ -687,6 +687,104 @@ export function drawMemeBallPattern(ctx, def, x, y, r) {
       break;
     }
 
+    case 'humanintelligence': {
+      // Deep neural indigo backdrop + glowing pink cerebral hemispheres + golden synapses + Eureka bulb!
+      const pulse = 0.95;
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+      // Soft golden Eureka aura behind the brain
+      const aura = ctx.createRadialGradient(x, y - r * 0.15, r * 0.08, x, y, r * 0.92);
+      aura.addColorStop(0, `rgba(253, 224, 71, ${(0.42 * pulse).toFixed(2)})`);
+      aura.addColorStop(0.55, 'rgba(244, 114, 182, 0.22)');
+      aura.addColorStop(1, 'rgba(30, 27, 75, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Left & right cerebral brain hemispheres
+      ctx.fillStyle = '#f472b6';
+      ctx.strokeStyle = '#9d174d';
+      ctx.lineWidth = Math.max(1.8, r * 0.06);
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(x + dir * r * 0.24, y + r * 0.04, r * 0.3, r * 0.44, dir * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Brain lobe bumps & cortical folds (gyri)
+        ctx.beginPath();
+        ctx.arc(x + dir * r * 0.26, y - r * 0.22, r * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x + dir * r * 0.3, y + r * 0.24, r * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Curved sulci wrinkle lines
+        ctx.strokeStyle = '#9d174d';
+        ctx.lineWidth = Math.max(1.4, r * 0.05);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(x + dir * r * 0.22, y - r * 0.12, r * 0.14, dir > 0 ? -0.4 : Math.PI - 0.8, dir > 0 ? 1.4 : Math.PI + 1.0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + dir * r * 0.26, y + r * 0.16, r * 0.13, dir > 0 ? -0.8 : Math.PI - 0.5, dir > 0 ? 1.1 : Math.PI + 1.3);
+        ctx.stroke();
+      }
+
+      // Center fissure line
+      ctx.strokeStyle = '#831843';
+      ctx.lineWidth = Math.max(1.8, r * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(x, y - r * 0.36);
+      ctx.lineTo(x, y + r * 0.44);
+      ctx.stroke();
+
+      // Golden neural synapse network lines + glowing nodes
+      const nodes = [
+        [-0.28, -0.18],
+        [0.26, -0.2],
+        [-0.32, 0.16],
+        [0.3, 0.18],
+        [0, -0.02],
+      ];
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.85 * pulse).toFixed(2)})`;
+      ctx.lineWidth = Math.max(1.3, r * 0.042);
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        ctx.moveTo(x + nodes[4][0] * r, y + nodes[4][1] * r);
+        ctx.lineTo(x + nodes[i][0] * r, y + nodes[i][1] * r);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      for (const [nx, ny] of nodes) {
+        ctx.beginPath();
+        ctx.arc(x + nx * r, y + ny * r, r * 0.062, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Glowing Eureka lightbulb spark above brain crest
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(x, y - r * 0.54, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x, y - r * 0.54, r * 0.065, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = Math.max(1.4, r * 0.045);
+      for (let i = -2; i <= 2; i++) {
+        const a = -Math.PI / 2 + i * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(a) * r * 0.19, y - r * 0.54 + Math.sin(a) * r * 0.19);
+        ctx.lineTo(x + Math.cos(a) * r * 0.3, y - r * 0.54 + Math.sin(a) * r * 0.3);
+        ctx.stroke();
+      }
+      break;
+    }
+
     default:
       break;
   }

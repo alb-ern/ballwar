@@ -133,6 +133,7 @@ export const BALANCE_TUNING = {
   russia: { hpMult: 1, dmgMult: 0.72, rateMult: 0.856 },
   hydrogenbaby: { hpMult: 1, dmgMult: 0.542, rateMult: 0.749 },
   coughingbomb: { hpMult: 1, dmgMult: 0.589, rateMult: 0.781 },
+  humanintelligence: { hpMult: 1, dmgMult: 0.73, rateMult: 0.905 },
 };
 
 export function getBallTuning(ballId) {
