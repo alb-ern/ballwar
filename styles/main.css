@@ -1769,6 +1769,11 @@ h1, h2, h3, .brand-title, .round-pill, .btn, .rarity-pill {
     order: 5;
     grid-column: 1 / -1;
   }
+  .round-relics-card,
+  .gauntlet-hud-card {
+    order: 6;
+    grid-column: 1 / -1;
+  }
 }
 
 /* ==================== BALL UNLOCKING & CAPSULES ==================== */
@@ -2378,4 +2383,717 @@ h1, h2, h3, .brand-title, .round-pill, .btn, .rarity-pill {
   border: 1px solid rgba(148, 163, 184, 0.25);
   flex-shrink: 0;
 }
+
+/* ==================== MOBILE WEB BROWSER SUPPORT ==================== */
+html,
+body {
+  overscroll-behavior-y: contain;
+  -webkit-text-size-adjust: 100%;
+}
+
+.app-shell {
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-left: max(10px, env(safe-area-inset-left));
+  padding-right: max(10px, env(safe-area-inset-right));
+}
+
+.btn,
+.chip,
+.draft-card,
+.relic-card,
+.mini-ball-btn,
+.sb-relic-chip,
+.slot-tab,
+.brand {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.view-arena,
+.view-arena * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (max-width: 768px) {
+  .app-shell {
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+
+  /* Compact Mobile Topbar (Lobby/Menus) */
+  .topbar {
+    padding: 7px 10px;
+    gap: 8px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+  }
+
+  .brand {
+    gap: 8px;
+  }
+
+  .brand-logo {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .brand-title {
+    font-size: 1.06rem;
+  }
+
+  .brand-tag {
+    display: none;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    gap: 6px;
+    justify-content: flex-start;
+  }
+
+  .topbar-actions .btn {
+    padding: 7px 10px;
+    font-size: 0.78rem;
+    min-height: 36px;
+    border-radius: 10px;
+    box-shadow: 0 3px 0 rgba(2, 6, 23, 0.6);
+  }
+
+  /* Ultra-slim Single-Row Topbar while actively playing inside Arena */
+  body.in-arena .topbar {
+    flex-wrap: nowrap;
+    padding: 5px 8px;
+    margin-bottom: 6px;
+    gap: 6px;
+  }
+
+  body.in-arena .brand-logo {
+    width: 26px;
+    height: 26px;
+  }
+
+  body.in-arena .brand-title {
+    font-size: 0.94rem;
+  }
+
+  body.in-arena .topbar-actions {
+    width: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-left: auto;
+  }
+
+  body.in-arena #btn-open-dex,
+  body.in-arena #btn-open-relic-dex,
+  body.in-arena #btn-toggle-timer,
+  body.in-arena #topbar-rank,
+  body.in-arena .btn-profile-pill .pill-sep {
+    display: none;
+  }
+
+  body.in-arena .topbar-actions .btn {
+    padding: 5px 9px;
+    font-size: 0.75rem;
+    min-height: 32px;
+    white-space: nowrap;
+  }
+
+  /* Prevent iOS Safari auto-zoom when focusing inputs */
+  .search-input,
+  .room-input,
+  input[type="text"],
+  input[type="search"],
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Single-Screen Zero-Scroll Mobile Arena */
+  .view-arena {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    align-items: start;
+  }
+
+  .arena-side-card {
+    padding: 7px 9px;
+    border-radius: 12px;
+  }
+
+  .player-hud {
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .hud-top {
+    gap: 4px;
+  }
+
+  .player-tag {
+    font-size: 0.68rem;
+    padding: 2px 7px;
+  }
+
+  .hearts-row {
+    font-size: 0.78rem;
+    gap: 2px;
+  }
+
+  .hud-ball-info {
+    font-size: 0.82rem;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .hud-ball-info strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .hud-ball-info .rarity-pill {
+    font-size: 0.6rem;
+    padding: 1px 5px;
+    flex-shrink: 0;
+  }
+
+  .hp-bar-wrap {
+    height: 18px;
+  }
+
+  .hp-bar-text {
+    font-size: 0.72rem;
+  }
+
+  .hud-center {
+    padding: 4px 10px;
+    gap: 8px;
+    min-height: 32px;
+  }
+
+  .round-pill {
+    padding: 2px 10px;
+    font-size: 0.78rem;
+  }
+
+  .timer-pill {
+    font-size: 0.82rem;
+  }
+
+  .arena-stage-wrap,
+  .view-arena.is-2v2 .arena-stage-wrap {
+    order: 4;
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(calc(100vw - 16px), calc(100dvh - 310px));
+    max-width: 480px;
+    min-width: 240px;
+    border-radius: 14px;
+    border-width: 2px;
+  }
+
+  .arena-controls {
+    order: 5;
+    grid-column: 1 / -1;
+    padding: 8px 10px;
+  }
+
+  .controls-group {
+    gap: 6px;
+  }
+
+  .aim-prompt,
+  .ability-live-tip {
+    font-size: 0.78rem;
+    line-height: 1.25;
+  }
+
+  .aim-buttons {
+    gap: 6px;
+  }
+
+  .aim-lock-btn {
+    order: -1;
+    min-height: 46px;
+    font-size: 1rem !important;
+    padding: 10px 14px !important;
+  }
+
+  .aim-buttons .btn-sm {
+    min-height: 40px;
+    font-size: 0.88rem;
+  }
+
+  .fight-buttons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .fight-buttons #btn-restart-round {
+    grid-column: auto;
+  }
+
+  .fight-buttons .btn {
+    min-height: 40px;
+    padding: 6px 8px;
+    font-size: 0.8rem;
+  }
+
+  .round-relics-card,
+  .gauntlet-hud-card {
+    order: 6;
+    grid-column: 1 / -1;
+    padding: 7px 10px;
+    gap: 4px;
+  }
+
+  .gauntlet-floor-sub {
+    font-size: 0.74rem;
+    margin: 2px 0;
+  }
+
+  /* Compact Arena Victory / Pass Shield Overlays */
+  .arena-banner {
+    padding: 12px;
+  }
+
+  .banner-card {
+    padding: 16px 14px;
+    border-radius: 16px;
+  }
+
+  .banner-card h2 {
+    font-size: 1.28rem;
+    margin-bottom: 6px;
+  }
+
+  .banner-card p {
+    font-size: 0.86rem;
+    margin-bottom: 12px;
+  }
+
+  .banner-actions .btn {
+    min-height: 44px;
+    flex: 1 1 130px;
+  }
+
+  /* Lobby Mobile Polish */
+  .hero-card {
+    padding: 16px;
+    gap: 14px;
+    border-radius: 18px;
+    margin-bottom: 12px;
+  }
+
+  .hero-kicker {
+    font-size: 0.72rem;
+    margin-bottom: 6px;
+  }
+
+  .hero-card h1 {
+    font-size: 1.7rem;
+  }
+
+  .hero-sub {
+    font-size: 0.88rem;
+    margin-bottom: 14px;
+  }
+
+  .hero-cta-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hero-cta-row .btn-lg {
+    padding: 11px 10px;
+    font-size: 0.9rem;
+    min-height: 44px;
+  }
+
+  #btn-quick-gauntlet {
+    grid-column: 1 / -1;
+  }
+
+  .profile-strip {
+    padding: 12px;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-strip-mid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .profile-strip-right {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .profile-strip-right .btn {
+    min-height: 40px;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+  }
+
+  .mode-card {
+    padding: 16px;
+  }
+
+  .mode-card-actions .btn {
+    min-height: 42px;
+  }
+
+  /* Sandbox Lab Mobile Polish */
+  .panel-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .sb-top-actions {
+    width: 100%;
+  }
+
+  .format-btn-row .fmt-btn {
+    flex: 1 1 auto;
+    min-height: 38px;
+  }
+
+  .preset-row {
+    gap: 6px;
+  }
+
+  .preset-row .btn {
+    min-height: 36px;
+    font-size: 0.78rem;
+  }
+
+  .sandbox-side {
+    padding: 12px;
+  }
+
+  .mini-ball-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: 220px;
+    gap: 6px;
+  }
+
+  .sb-mod-cols {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .sb-relic-toggles {
+    max-height: 110px;
+    gap: 5px;
+  }
+
+  .sb-relic-chip {
+    padding: 5px 9px;
+    font-size: 0.76rem;
+  }
+
+  .sb-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .sb-actions .btn {
+    min-height: 46px;
+    width: 100%;
+  }
+
+  /* Online P2P Mobile Polish */
+  .quickmatch-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .quickmatch-banner .btn,
+  .online-panel .btn-lg {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .join-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .room-input {
+    width: 100%;
+    text-align: center;
+    min-height: 46px;
+  }
+
+  /* Modals — Zero Horizontal Overflow + Reachable Close Button */
+  .modal-backdrop {
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    align-items: center;
+  }
+
+  .modal-card {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    padding: 14px 12px;
+    border-radius: 18px;
+    -webkit-overflow-scrolling: touch;
+    overflow-x: hidden;
+  }
+
+  .modal-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .modal-head h2 {
+    font-size: 1.24rem;
+    line-height: 1.2;
+  }
+
+  .modal-head > .btn-ghost {
+    align-self: flex-end;
+    min-height: 38px;
+  }
+
+  .dex-head-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .dex-head-actions .btn {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+
+  #btn-close-dex,
+  #btn-close-relic-dex {
+    margin-left: auto;
+  }
+
+  .dex-filters {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .dex-filters-right {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .dex-filters .search-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+  }
+
+  .dex-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  /* Compact Horizontal Draft & Modifier Cards (Fits all 3 + Reroll cleanly!) */
+  .draft-header {
+    margin-bottom: 10px;
+  }
+
+  .draft-header h2 {
+    font-size: 1.25rem;
+  }
+
+  .draft-timer-badge {
+    font-size: 1rem;
+    padding: 5px 12px;
+  }
+
+  .draft-cards,
+  .relic-cards {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .draft-card {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr);
+    align-items: center;
+    text-align: left;
+    column-gap: 12px;
+    row-gap: 3px;
+    padding: 10px 12px;
+    border-radius: 14px;
+  }
+
+  .draft-card canvas {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    width: 60px !important;
+    height: 60px !important;
+    align-self: center;
+  }
+
+  .draft-card h3 {
+    grid-column: 2;
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .draft-card .rarity-pill {
+    grid-column: 2;
+    justify-self: start;
+    font-size: 0.66rem;
+  }
+
+  .draft-card .draft-stats {
+    grid-column: 2;
+    justify-content: flex-start;
+    font-size: 0.76rem;
+  }
+
+  .draft-card .draft-quote {
+    display: none;
+  }
+
+  .draft-card .draft-details {
+    grid-column: 2;
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.3;
+  }
+
+  .relic-card {
+    padding: 10px 12px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+
+  .relic-card h3 {
+    font-size: 1rem;
+  }
+
+  .relic-card p {
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  .draft-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .draft-footer .btn {
+    min-height: 44px;
+    font-size: 0.86rem;
+    padding: 8px 10px;
+  }
+
+  /* Profile Modal & Gauntlet Modal Mobile Fit */
+  .profile-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+
+  .profile-tabs .chip {
+    flex-shrink: 0;
+    min-height: 36px;
+  }
+
+  .armory-balance-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .save-code-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .save-code-row .btn {
+    min-height: 42px;
+  }
+
+  .gauntlet-footer-actions {
+    width: 100%;
+  }
+
+  .gauntlet-footer-actions #btn-launch-gauntlet {
+    width: 100%;
+    min-height: 46px;
+  }
+}
+
+/* Landscape Phone Arena Layout */
+@media (max-height: 520px) and (orientation: landscape) {
+  body.in-arena .topbar {
+    flex-wrap: nowrap;
+    padding: 4px 10px;
+    margin-bottom: 4px;
+  }
+
+  body.in-arena #btn-open-dex,
+  body.in-arena #btn-open-relic-dex,
+  body.in-arena #btn-toggle-timer,
+  body.in-arena .brand-tag {
+    display: none;
+  }
+
+  body.in-arena .view-arena {
+    grid-template-columns: minmax(150px, 210px) auto minmax(150px, 210px);
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.in-arena .arena-side {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  body.in-arena .arena-stage-wrap,
+  body.in-arena .view-arena.is-2v2 .arena-stage-wrap {
+    order: 0;
+    grid-column: auto;
+    width: min(calc(100dvh - 88px), calc(100vw - 380px));
+    min-width: 200px;
+  }
+
+  body.in-arena .player-hud.p1,
+  body.in-arena .player-hud.p2,
+  body.in-arena .hud-center,
+  body.in-arena .arena-controls,
+  body.in-arena .round-relics-card,
+  body.in-arena .gauntlet-hud-card {
+    order: 0;
+    grid-column: auto;
+  }
+}
+
 

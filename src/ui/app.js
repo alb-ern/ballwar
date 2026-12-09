@@ -129,6 +129,7 @@ const ui = {
   aimSlot: 0,
   aimLockedP1: false,
   isDraggingAim: false,
+  activePointerId: null,
   paused: false,
   simSpeed: 1,
   sandboxP1: 'verity',
@@ -296,6 +297,10 @@ function showView(name) {
   $('view-sandbox').classList.toggle('hidden', name !== 'sandbox');
   $('view-arena').classList.toggle('hidden', name !== 'arena');
   $('btn-back-lobby').classList.toggle('hidden', name === 'lobby');
+  document.body.classList.toggle('in-arena', name === 'arena');
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo(0, 0);
+  }
 
   if (name === 'sandbox') {
     renderSandboxRelicToggles();
@@ -1306,17 +1311,35 @@ function enterAimPhase(teamOrId1, teamOrId2) {
   updateHud();
 }
 
+function isTouchLayout() {
+  return (
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768)
+  );
+}
+
 function updateAimPrompt() {
   const prompt = $('aim-prompt');
+  const lockBtn = $('btn-lock-aim');
+  const isTouch = isTouchLayout();
+  if (lockBtn && !lockBtn.disabled) {
+    lockBtn.textContent = isTouch ? 'LOCK AIM ✓' : 'LOCK AIM (Space)';
+  }
   const is2v2 = sim.teamSize === 2;
-  const slotHint = is2v2 && !isSingleSeatAim() ? ` (Ball #${ui.aimSlot + 1} • click Ball 1/2 to switch)` : '';
+  const slotHint =
+    is2v2 && !isSingleSeatAim()
+      ? isTouch
+        ? ` (Ball #${ui.aimSlot + 1})`
+        : ` (Ball #${ui.aimSlot + 1} • click Ball 1/2 to switch)`
+      : '';
+  const dragCue = isTouch ? 'Drag on arena to aim' : 'Drag inside arena (or A / D) to aim';
   if (sim.mode === MODES.ONLINE) {
     if (is2v2) {
       if (online.myAimLocked) {
         prompt.textContent = `Aim locked! Waiting for players (${online.aimLockedCount || 1}/${online.totalPlayers})...`;
       } else {
         const meta = getSeatMeta(online.mySeat, 2);
-        prompt.textContent = `${meta.label.toUpperCase()}: Drag inside the arena to aim your ball -> LOCK AIM`;
+        prompt.textContent = `${meta.label.toUpperCase()}: ${dragCue} -> LOCK AIM`;
       }
       return;
     }
@@ -1325,20 +1348,20 @@ function updateAimPrompt() {
       prompt.textContent = `Aim locked! Waiting for ${oppName}...`;
     } else {
       const team = online.myOwner === 1 ? 'YOU (BLUE)' : 'YOU (RED)';
-      prompt.textContent = `${team}: Drag inside the arena to aim${slotHint} -> LOCK AIM`;
+      prompt.textContent = `${team}: ${dragCue}${slotHint}`;
     }
   } else if (sim.mode === MODES.LOCAL_2P) {
     if (is2v2) {
       const meta = getSeatMeta(ui.localTurn, 2);
-      prompt.textContent = `${meta.label.toUpperCase()}: Drag inside arena (or A / D) to aim your ball`;
+      prompt.textContent = `${meta.label.toUpperCase()}: ${dragCue}`;
     } else {
       const team = ui.aimingPlayer === 1 ? 'P1 (BLUE)' : 'P2 (RED)';
-      prompt.textContent = `${team}: Drag inside arena (or A / D) to aim${slotHint}`;
+      prompt.textContent = `${team}: ${dragCue}${slotHint}`;
     }
   } else if (sim.mode === MODES.SANDBOX) {
-    prompt.textContent = `Sandbox: Aim Blue${slotHint} then press LOCK AIM`;
+    prompt.textContent = `Sandbox: ${dragCue}${slotHint}`;
   } else {
-    prompt.textContent = `Drag inside arena (or A / D) to aim${slotHint}!`;
+    prompt.textContent = `${dragCue}${slotHint}!`;
   }
 }
 
@@ -2944,7 +2967,7 @@ function aimFromPointerEvent(e, allowSwitch = false) {
   const owner = ui.aimingPlayer;
   if (allowSwitch && sim.teamSize === 2 && !isSingleSeatAim()) {
     const clickedBall = sim.balls.find(
-      (b) => b.owner === owner && Math.hypot(px - b.x, py - b.y) <= b.radius * 1.65
+      (b) => b.owner === owner && Math.hypot(px - b.x, py - b.y) <= b.radius * 2.1
     );
     if (clickedBall && (clickedBall.slotIndex ?? 0) !== ui.aimSlot) {
       ui.aimSlot = clickedBall.slotIndex ?? 0;
@@ -3376,19 +3399,58 @@ function bindEvents() {
     }
   });
 
-  // Aiming & Battle controls
+  // Global first-tap WebAudio unlock for iOS Safari & Android Chrome
+  const unlockOnce = () => {
+    soundEngine.unlock();
+    window.removeEventListener('pointerdown', unlockOnce);
+    window.removeEventListener('touchstart', unlockOnce);
+  };
+  window.addEventListener('pointerdown', unlockOnce, { passive: true });
+  window.addEventListener('touchstart', unlockOnce, { passive: true });
+
+  // Tap-outside backdrop dismiss for non-blocking info/shop modals (standard mobile UX)
+  for (const modalId of ['modal-dex', 'modal-relic-dex', 'modal-profile', 'modal-gauntlet']) {
+    const modalEl = $(modalId);
+    modalEl?.addEventListener('click', (e) => {
+      if (e.target === modalEl) modalEl.classList.add('hidden');
+    });
+  }
+
+  // Aiming & Battle controls (with pointer capture + iOS touchmove guard)
   const canvas = $('arena-canvas');
   canvas.addEventListener('pointerdown', (e) => {
     soundEngine.unlock();
-    ui.isDraggingAim = true;
-    aimFromPointerEvent(e, true);
+    if (sim.phase === PHASES.AIM && $('pass-shield').classList.contains('hidden')) {
+      e.preventDefault();
+      ui.isDraggingAim = true;
+      ui.activePointerId = e.pointerId;
+      try {
+        canvas.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
+      aimFromPointerEvent(e, true);
+    }
   });
+  canvas.addEventListener(
+    'touchmove',
+    (e) => {
+      if (sim.phase === PHASES.AIM && $('pass-shield').classList.contains('hidden')) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
   window.addEventListener('pointermove', (e) => {
-    if (ui.isDraggingAim) aimFromPointerEvent(e, false);
+    if (!ui.isDraggingAim) return;
+    if (ui.activePointerId !== null && e.pointerId !== ui.activePointerId) return;
+    aimFromPointerEvent(e, false);
   });
-  window.addEventListener('pointerup', () => {
+  const endAimDrag = (e) => {
+    if (ui.activePointerId !== null && e?.pointerId !== undefined && e.pointerId !== ui.activePointerId) return;
     ui.isDraggingAim = false;
-  });
+    ui.activePointerId = null;
+  };
+  window.addEventListener('pointerup', endAimDrag);
+  window.addEventListener('pointercancel', endAimDrag);
 
   $('btn-aim-slot-0').addEventListener('click', () => {
     ui.aimSlot = 0;
