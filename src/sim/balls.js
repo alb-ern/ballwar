@@ -1445,7 +1445,7 @@ export const BALL_DEFS = [
     secondaryColor: '#fbbf24',
     accentColor: '#fef08a',
     quote: 'Transmutes enemy shots and floor traps into healing gold!',
-    details: 'Touches convert nearby enemy projectiles and traps into +3/+4 HP heals while launching bouncing golden bolts back.',
+    details: 'Periodically transmutes nearby enemy shots (+2 HP) and floor traps (+3 HP, up to 28 HP/round) while firing bouncing golden bolts back.',
     aimHint: 'direct',
   },
   {

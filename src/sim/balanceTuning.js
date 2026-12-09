@@ -92,7 +92,7 @@ export const BALANCE_TUNING = {
   mimicchest: { hpMult: 1, dmgMult: 0.716, rateMult: 1.35 },
   leech: { hpMult: 1, dmgMult: 1.113, rateMult: 1.153 },
   thorn: { hpMult: 1, dmgMult: 1.12, rateMult: 1.04 },
-  alchemist: { hpMult: 1, dmgMult: 1.33, rateMult: 0.989 },
+  alchemist: { hpMult: 1, dmgMult: 1.52, rateMult: 1.08 },
   ghost: { hpMult: 1, dmgMult: 0.584, rateMult: 0.983 },
   rocket: { hpMult: 1, dmgMult: 1.343, rateMult: 1.372 },
   meteor: { hpMult: 1, dmgMult: 0.568, rateMult: 0.954 },

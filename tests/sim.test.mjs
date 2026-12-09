@@ -1130,6 +1130,82 @@ test('Human Intelligence Ball triggers Brainwave on wall hit, Eureka on 3rd hit,
   );
 });
 
+test('Alchemist Ball ignores fromRelic spawns and caps total transmute healing at 28 HP/round', () => {
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5151 });
+  sim.startMatch({ skipDraft: true });
+  sim.setupAimPhase('verity', 'alchemist');
+  sim.launchRound(0, Math.PI);
+  const alch = sim.balls.find((b) => b.ballId === 'alchemist');
+  alch.hp = 50;
+
+  // Spawn a relic projectile and relic hazard right on top of Alchemist — must NOT be transmuted!
+  sim.addProjectile({
+    kind: 'echo_bolt',
+    owner: 1,
+    fromRelic: true,
+    x: alch.x + 10,
+    y: alch.y,
+    vx: -50,
+    vy: 0,
+    radius: 7,
+    dmg: 5,
+    bouncesLeft: 1,
+    ttl: 2,
+    color: '#38bdf8',
+  });
+  sim.addHazard(
+    {
+      kind: 'red_zone',
+      variant: 'cough_cloud',
+      owner: 1,
+      fromRelic: true,
+      x: alch.x,
+      y: alch.y,
+      radius: 40,
+      dmg: 1,
+      poisonTicks: 2,
+      tickRate: 0.65,
+      ttl: 3,
+      tickTimers: {},
+    },
+    4
+  );
+  const hpBefore = alch.hp;
+  ABILITY_HANDLERS.alchemist.onUpdate(sim, alch, FIXED_DT);
+  assert(
+    alch.state.healedTotal === 0 && alch.hp === hpBefore,
+    'Alchemist must NOT transmute or heal off fromRelic projectiles or hazards'
+  );
+  assert(
+    sim.projectiles.some((p) => p.fromRelic) && sim.hazards.some((h) => h.fromRelic),
+    'fromRelic projectile and hazard must remain intact'
+  );
+
+  // Feed 25 normal enemy projectiles to verify transmute heal caps cleanly at 28 HP
+  for (let i = 0; i < 25; i++) {
+    alch.state.cd = 0;
+    alch.hp = 40;
+    sim.addProjectile({
+      kind: 'orb',
+      owner: 1,
+      x: alch.x + 5,
+      y: alch.y,
+      vx: 0,
+      vy: 0,
+      radius: 8,
+      dmg: 4,
+      bouncesLeft: 0,
+      ttl: 1,
+      color: '#fff',
+    });
+    ABILITY_HANDLERS.alchemist.onUpdate(sim, alch, FIXED_DT);
+  }
+  assert(
+    alch.state.healedTotal === 28,
+    `Alchemist total transmute heal must cap at 28 HP, got ${alch.state.healedTotal}`
+  );
+});
+
 let spiderWins = 0;
 let verityWins = 0;
 let draws = 0;

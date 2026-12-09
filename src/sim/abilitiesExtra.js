@@ -1653,13 +1653,13 @@ export const EXTRA_ABILITY_HANDLERS = {
   /** 90. Alchemist Ball: Transmutes nearby enemy projectiles & hazards into gold heal orbs & bolts. */
   alchemist: {
     onInit(sim, ball) {
-      ball.state = { cd: 0, boltCd: 1.4 };
+      ball.state = { cd: 0, boltCd: 1.4, healedTotal: 0 };
     },
     onUpdate(sim, ball, dt) {
       ball.state.cd = Math.max(0, ball.state.cd - dt);
       ball.state.boltCd -= dt;
       if (ball.state.boltCd <= 0) {
-        ball.state.boltCd = 1.9;
+        ball.state.boltCd = 1.85;
         const a = aimAngleToEnemy(sim, ball, 0.08);
         sim.addProjectile({
           kind: 'plasma',
@@ -1676,25 +1676,37 @@ export const EXTRA_ABILITY_HANDLERS = {
         });
       }
       if (ball.state.cd > 0) return;
-      const reach = ball.radius + 34;
+      const reach = ball.radius + 22;
+      const maxHeal = 28;
       for (let i = sim.projectiles.length - 1; i >= 0; i--) {
         const p = sim.projectiles[i];
-        if (p.owner === ball.owner || p.piercing) continue;
+        if (p.owner === ball.owner || p.piercing || p.fromRelic) continue;
         if (Math.hypot(p.x - ball.x, p.y - ball.y) <= reach + p.radius) {
-          ball.state.cd = 0.55;
+          ball.state.cd = 1.75;
           sim.projectiles.splice(i, 1);
-          sim.healBall(ball, 3);
+          const gain = Math.min(2, Math.max(0, maxHeal - ball.state.healedTotal));
+          if (gain > 0 && ball.hp < ball.maxHp) {
+            ball.state.healedTotal += gain;
+            sim.healBall(ball, gain);
+          }
           sim.emitText(ball.x, ball.y - ball.radius - 10, 'TRANSMUTE!', '#fde047');
           return;
         }
       }
       for (let i = sim.hazards.length - 1; i >= 0; i--) {
         const h = sim.hazards[i];
-        if (h.owner === ball.owner) continue;
-        if ((h.kind === 'red_zone' || h.kind === 'poison_spike' || h.kind === 'pickup_drop') && Math.hypot(h.x - ball.x, h.y - ball.y) <= reach + (h.radius || 20) * 0.7) {
-          ball.state.cd = 0.8;
+        if (h.owner === ball.owner || h.fromRelic) continue;
+        if (
+          (h.kind === 'red_zone' || h.kind === 'poison_spike' || h.kind === 'pickup_drop') &&
+          Math.hypot(h.x - ball.x, h.y - ball.y) <= reach + (h.radius || 20) * 0.55
+        ) {
+          ball.state.cd = 2.1;
           sim.hazards.splice(i, 1);
-          sim.healBall(ball, 4);
+          const gain = Math.min(3, Math.max(0, maxHeal - ball.state.healedTotal));
+          if (gain > 0 && ball.hp < ball.maxHp) {
+            ball.state.healedTotal += gain;
+            sim.healBall(ball, gain);
+          }
           sim.emitText(ball.x, ball.y - ball.radius - 10, 'GOLD!', '#fbbf24');
           return;
         }
