@@ -552,6 +552,9 @@ function describeHighlight(h, team1, team2) {
       if (/EUREKA/i.test(h.text)) sub = 'Neuron activation — big brain shockwave!';
       else if (/ADRENALINE/i.test(h.text)) sub = 'Fight-or-flight kicked in — clutch mode!';
       else if (/CAN'T HELP/i.test(h.text)) sub = 'Politely refused that hit & beamed back';
+      else if (/BAYRAKTAR TB2/i.test(h.text)) sub = 'Stealth drone slips right past radar!';
+      else if (/BAYRAKTAR/i.test(h.text)) sub = 'Homing drone strike incoming!';
+      else if (/ÇAY/i.test(h.text)) sub = 'Fresh tea break mid-fight — healed up!';
       return {
         text: `${h.text}`,
         subtext: sub,

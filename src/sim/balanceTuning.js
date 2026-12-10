@@ -127,7 +127,7 @@ export const BALANCE_TUNING = {
   pord: { hpMult: 1, dmgMult: 0.72, rateMult: 0.851 },
   pleccative: { hpMult: 1, dmgMult: 0.815, rateMult: 0.94 },
   jupiter2011: { hpMult: 1, dmgMult: 0.86, rateMult: 0.96 },
-  turkey: { hpMult: 1, dmgMult: 1.182, rateMult: 1.067 },
+  turkey: { hpMult: 1, dmgMult: 1.16, rateMult: 1.08 },
   usa: { hpMult: 1, dmgMult: 1, rateMult: 1 },
   china: { hpMult: 1, dmgMult: 0.72, rateMult: 0.834 },
   russia: { hpMult: 1, dmgMult: 0.72, rateMult: 0.856 },

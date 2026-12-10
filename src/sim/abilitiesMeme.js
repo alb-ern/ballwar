@@ -367,7 +367,7 @@ export const MEME_ABILITY_HANDLERS = {
       if (ball.state.interceptCd <= 0) {
         for (let i = sim.projectiles.length - 1; i >= 0; i--) {
           const p = sim.projectiles[i];
-          if (p.owner === ball.owner || p.piercing) continue;
+          if (p.owner === ball.owner || p.piercing || p.stealth) continue;
           const dist = Math.hypot(p.x - ball.x, p.y - ball.y);
           if (dist <= 165) {
             sim.addParticleBurst(p.x, p.y, '#38bdf8', 9);
@@ -1601,17 +1601,18 @@ export const MEME_ABILITY_HANDLERS = {
   /** 125. Turkey Ball: Orbiting Crescent blade, homing Bayraktar missiles & Turkish Çay heals! */
   turkey: {
     onInit(sim, ball) {
-      ball.state = { timer: 1.0, wallCount: 0 };
+      ball.state = { timer: 0.95, wallCount: 0, volleys: 0 };
       sim.addHelper({
         kind: 'blade',
         owner: ball.owner,
         parentId: ball.id,
+        longBlade: true,
         orbitAngle: 0,
-        orbitRadius: ball.radius + 36,
-        angularSpeed: 4.6,
+        orbitRadius: ball.radius + 44,
+        angularSpeed: 4.7,
         hitRadius: 20,
         hitCd: 0.42,
-        dmg: 5.5,
+        dmg: 6.2,
         knockback: 160,
         x: ball.x,
         y: ball.y,
@@ -1621,23 +1622,31 @@ export const MEME_ABILITY_HANDLERS = {
     onUpdate(sim, ball, dt) {
       ball.state.timer -= dt;
       if (ball.state.timer <= 0) {
-        ball.state.timer = 1.7;
+        ball.state.timer = 1.75;
+        ball.state.volleys += 1;
         const a = aimAngleToEnemy(sim, ball, 0.06);
+        const stealth = ball.state.volleys % 2 === 0;
         sim.addProjectile({
           kind: 'missile',
           owner: ball.owner,
           x: ball.x + Math.cos(a) * (ball.radius + 10),
           y: ball.y + Math.sin(a) * (ball.radius + 10),
-          vx: Math.cos(a) * 440,
-          vy: Math.sin(a) * 440,
+          vx: Math.cos(a) * (stealth ? 520 : 445),
+          vy: Math.sin(a) * (stealth ? 520 : 445),
           radius: 11,
-          dmg: 6.5,
-          homing: 2.3,
-          bouncesLeft: 1,
-          ttl: 2.2,
-          color: '#ef4444',
+          dmg: stealth ? 7.0 : 6.2,
+          homing: stealth ? 1.8 : 2.3,
+          stealth,
+          bouncesLeft: stealth ? 0 : 1,
+          ttl: 2.0,
+          color: stealth ? '#f8fafc' : '#ef4444',
         });
-        sim.emitText(ball.x, ball.y - ball.radius - 10, 'BAYRAKTAR!', '#f8fafc');
+        sim.emitText(
+          ball.x,
+          ball.y - ball.radius - 10,
+          stealth ? 'BAYRAKTAR TB2!' : 'BAYRAKTAR!',
+          stealth ? '#fde047' : '#f8fafc'
+        );
         sim.emitEvent('ability', { kind: 'shot', owner: ball.owner });
       }
     },
