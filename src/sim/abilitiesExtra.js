@@ -519,9 +519,9 @@ export const EXTRA_ABILITY_HANDLERS = {
       const targetH = ABILITY_HANDLERS[ball.state._mimicId];
       if (targetH && targetH.onWallHit) targetH.onWallHit(sim, ball, hit);
     },
-    onBallHit(sim, ball, enemy) {
+    onBallHit(sim, ball, enemy, contactInfo) {
       const targetH = ABILITY_HANDLERS[ball.state._mimicId];
-      if (targetH && targetH.onBallHit) targetH.onBallHit(sim, ball, enemy);
+      if (targetH && targetH.onBallHit) targetH.onBallHit(sim, ball, enemy, contactInfo);
     },
     onTakeDamage(sim, ball, amt, src) {
       const targetH = ABILITY_HANDLERS[ball.state._mimicId];

@@ -1128,6 +1128,34 @@ export function collideBallsManifold(a, b) {
   return best;
 }
 
+const ZONE_HAZARD_KINDS = new Set([
+  'red_zone',
+  'tire_skid',
+  'uranium_rod',
+  'sand_whirl',
+  'hot_tea',
+  'ice_rink',
+  'boiling_marinara',
+  'monsoon_cloud',
+  'exhaust_plume',
+  'hoof_dust',
+]);
+
+const RING_HAZARD_KINDS = new Set([
+  'ring_wave',
+  'andes_tremor',
+  'alpine_fortress',
+  'beat_drop_ring',
+  'lucha_leap',
+]);
+
+const SEGMENT_HAZARD_KINDS = new Set([
+  'ra_sunbeam',
+  'katana_cut',
+  'lightning_arc',
+  'baguette_thrust',
+]);
+
 export class ArenaSimulation {
   constructor(options = {}) {
     this.mode = options.mode || MODES.BOT;
@@ -2703,8 +2731,123 @@ export class ArenaSimulation {
               }
             }
           }
-        } else {
-          // Orbiting or velocity-aligned weapon helper (orbital, blade, axe, spear, hammer, chainsaw, drill, lance)
+          } else if (h.kind === 'soccer_ball') {
+            const b = this.bounds;
+            const drag = Math.pow(0.86, dt);
+            h.vx *= drag;
+            h.vy *= drag;
+            h.x += h.vx * dt;
+            h.y += h.vy * dt;
+            const sp = Math.hypot(h.vx, h.vy);
+            h.angle = ((h.angle || 0) + (sp / 32) * dt) % (Math.PI * 2);
+
+            let bounced = false;
+            if (h.x - h.radius < b.left) { h.x = b.left + h.radius; h.vx = Math.abs(h.vx); bounced = true; }
+            if (h.x + h.radius > b.right) { h.x = b.right - h.radius; h.vx = -Math.abs(h.vx); bounced = true; }
+            if (h.y - h.radius < b.top) { h.y = b.top + h.radius; h.vy = Math.abs(h.vy); bounced = true; }
+            if (h.y + h.radius > b.bottom) { h.y = b.bottom - h.radius; h.vy = -Math.abs(h.vy); bounced = true; }
+            if (bounced) {
+              h.charge = Math.min(6, (h.charge || 0) + 1);
+              this.addParticleBurst(h.x, h.y, '#facc15', 4);
+            }
+
+            for (const ally of this.balls) {
+              if (ally.owner !== h.owner || ally.hp <= 0 || h.hitCooldowns[ally.id]) continue;
+              if (this.closestPointOnBall(ally, h.x, h.y).dist <= h.radius + 8) {
+                h.hitCooldowns[ally.id] = 0.28;
+                const target = this.getClosestEnemy(ally);
+                const ang = target
+                  ? Math.atan2(target.y - h.y, target.x - h.x)
+                  : Math.atan2(h.y - ally.y, h.x - ally.x);
+                const kickSp = 560 + Math.min(200, (h.charge || 0) * 35);
+                h.vx = Math.cos(ang) * kickSp;
+                h.vy = Math.sin(ang) * kickSp;
+                this.addParticleBurst(h.x, h.y, '#22c55e', 6);
+              }
+            }
+
+            for (const enemy of this.getEnemyBalls(h.owner)) {
+              if (enemy.phaseTimer > 0 || h.hitCooldowns[enemy.id]) continue;
+              if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
+                h.hitCooldowns[enemy.id] = 0.36;
+                const chg = h.charge || 0;
+                const dmg = (h.dmg || 7) + chg * (h.chargeDmg || 2.8);
+                this.dealDamage(enemy, dmg, h.owner, 'soccer');
+                const dx = enemy.x - h.x;
+                const dy = enemy.y - h.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                const kb = 220 + chg * 55;
+                enemy.vx += (dx / dist) * kb;
+                enemy.vy += (dy / dist) * kb;
+                h.vx = -(dx / dist) * 380;
+                h.vy = -(dy / dist) * 380;
+                if (chg >= 2) {
+                  this.emitText(enemy.x, enemy.y - enemy.radius - 12, 'GOOOL!', '#facc15');
+                  this.addParticleBurst(h.x, h.y, '#facc15', 14);
+                  this.triggerShake(7, 0.16);
+                }
+                h.charge = 0;
+                break;
+              }
+            }
+          } else if (h.kind === 'pinata_effigy') {
+            const b = this.bounds;
+            const drag = Math.pow(0.92, dt);
+            h.vx *= drag;
+            h.vy *= drag;
+            h.x += h.vx * dt;
+            h.y += h.vy * dt;
+            h.angle = ((h.angle || 0) + 1.8 * dt) % (Math.PI * 2);
+            if (h.x - h.radius < b.left) { h.x = b.left + h.radius; h.vx = Math.abs(h.vx); }
+            if (h.x + h.radius > b.right) { h.x = b.right - h.radius; h.vx = -Math.abs(h.vx); }
+            if (h.y - h.radius < b.top) { h.y = b.top + h.radius; h.vy = Math.abs(h.vy); }
+            if (h.y + h.radius > b.bottom) { h.y = b.bottom - h.radius; h.vy = -Math.abs(h.vy); }
+
+            for (const ball of this.balls) {
+              if (ball.hp <= 0 || ball.phaseTimer > 0 || h.hitCooldowns[ball.id]) continue;
+              if (this.closestPointOnBall(ball, h.x, h.y).dist <= h.radius) {
+                h.hitCooldowns[ball.id] = 0.48;
+                h.hitsLeft = (h.hitsLeft ?? 3) - 1;
+                const dx = h.x - ball.x;
+                const dy = h.y - ball.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                h.vx = (dx / dist) * 240;
+                h.vy = (dy / dist) * 240;
+                if (ball.owner !== h.owner) {
+                  this.dealDamage(ball, h.dmg || 3.5, h.owner, 'pinata');
+                }
+                const candyCount = h.hitsLeft <= 0 ? 4 : 2;
+                for (let c = 0; c < candyCount; c++) {
+                  const ca = (c * Math.PI * 2) / candyCount + this.rng() * 0.7;
+                  this.addHazard(
+                    {
+                      kind: 'fiesta_candy',
+                      owner: h.owner,
+                      x: h.x,
+                      y: h.y,
+                      vx: Math.cos(ca) * (150 + this.rng() * 90),
+                      vy: Math.sin(ca) * (150 + this.rng() * 90),
+                      radius: 17,
+                      heal: 4,
+                      speedBoost: 1.07,
+                      enemyDmg: 4.5,
+                      enemyBurnTicks: 2,
+                      allyGrace: 0.25,
+                      ttl: 7.5,
+                    },
+                    6
+                  );
+                }
+                this.addParticleBurst(h.x, h.y, '#f472b6', 10);
+                if (h.hitsLeft <= 0) {
+                  this.emitText(h.x, h.y - 24, 'FIESTA!', '#facc15');
+                  h._dead = true;
+                }
+                break;
+              }
+            }
+          } else {
+          // Orbiting or velocity-aligned weapon helper (orbital, blade, axe, spear, hammer, chainsaw, drill, lance, spartan_hoplite)
           if (h.alignVelocity && parent) {
             const sp = Math.hypot(parent.vx, parent.vy);
             if (sp > 5) h.orbitAngle = Math.atan2(parent.vy, parent.vx);
@@ -2716,6 +2859,23 @@ export class ArenaSimulation {
           h.x = parent.x + Math.cos(h.orbitAngle) * h.orbitRadius;
           h.y = parent.y + Math.sin(h.orbitAngle) * h.orbitRadius;
 
+          if (h.blockProj) {
+            if (h.blockCd > 0) h.blockCd = Math.max(0, h.blockCd - dt);
+            if ((h.blockCd || 0) <= 0) {
+              for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
+                const p = this.projectiles[pi];
+                if (p.owner === h.owner || p.piercing) continue;
+                if (Math.hypot(p.x - h.x, p.y - h.y) <= (h.hitRadius || 18) + p.radius + 8) {
+                  h.blockCd = 0.42;
+                  this.addParticleBurst(p.x, p.y, '#fde047', 6);
+                  this.emitText(h.x, h.y - 18, 'PHALANX!', '#fde047');
+                  this.projectiles.splice(pi, 1);
+                  break;
+                }
+              }
+            }
+          }
+
           const hasShaft =
             h.longBlade ||
             h.kind === 'axe' ||
@@ -2723,7 +2883,8 @@ export class ArenaSimulation {
             h.kind === 'hammer' ||
             h.kind === 'knight_lance' ||
             h.kind === 'hypergamy_symbol' ||
-            h.kind === 'dondurma_paddle';
+            h.kind === 'dondurma_paddle' ||
+            h.kind === 'spartan_hoplite';
           const sx = hasShaft ? parent.x + Math.cos(h.orbitAngle) * (h.orbitRadius * 0.68) : h.x;
           const sy = hasShaft ? parent.y + Math.sin(h.orbitAngle) * (h.orbitRadius * 0.68) : h.y;
 
@@ -3004,7 +3165,7 @@ export class ArenaSimulation {
         continue;
       }
 
-      if (h.kind === 'red_zone') {
+      if (ZONE_HAZARD_KINDS.has(h.kind)) {
         if (h.followParentId) {
           const parent = this.balls.find((ball) => ball.id === h.followParentId && ball.hp > 0);
           if (!parent) {
@@ -3022,9 +3183,65 @@ export class ArenaSimulation {
         if (h.growRate) {
           h.radius = Math.min(h.maxRadius || 125, h.radius + h.growRate * dt);
         }
+        h.tickTimers = h.tickTimers || {};
         for (const k of Object.keys(h.tickTimers)) {
           h.tickTimers[k] -= dt;
           if (h.tickTimers[k] <= 0) delete h.tickTimers[k];
+        }
+        if (h._allyHealTimers) {
+          for (const k of Object.keys(h._allyHealTimers)) {
+            h._allyHealTimers[k] -= dt;
+            if (h._allyHealTimers[k] <= 0) delete h._allyHealTimers[k];
+          }
+        }
+        if (h.lightningInterval) {
+          h.lightningTimer = (h.lightningTimer ?? h.lightningInterval) - dt;
+          if (h.lightningTimer <= 0) {
+            h.lightningTimer = h.lightningInterval;
+            const range = h.lightningRange || 205;
+            let bestTarget = null;
+            let bestDist = Infinity;
+            for (const enemy of this.getEnemyBalls(h.owner)) {
+              if (enemy.phaseTimer > 0) continue;
+              const d = Math.hypot(enemy.x - h.x, enemy.y - h.y);
+              if (d <= range && d < bestDist) {
+                bestDist = d;
+                bestTarget = enemy;
+              }
+            }
+            if (bestTarget) {
+              this.addHazard(
+                {
+                  kind: 'lightning_arc',
+                  owner: h.owner,
+                  x1: h.x,
+                  y1: h.y,
+                  x2: bestTarget.x,
+                  y2: bestTarget.y,
+                  width: 18,
+                  delay: 0,
+                  dmg: h.lightningDmg || 6,
+                  stunDuration: 0.16,
+                  ttl: 0.24,
+                  hitIds: {},
+                },
+                4
+              );
+              this.emitText(bestTarget.x, bestTarget.y - bestTarget.radius - 10, 'THUNDER!', '#38bdf8');
+              this.addParticleBurst(bestTarget.x, bestTarget.y, '#7dd3fc', 8);
+            }
+          }
+        }
+        if (h.healOwnerTick) {
+          h._allyHealTimers = h._allyHealTimers || {};
+          for (const ally of this.balls) {
+            if (ally.owner !== h.owner || ally.hp <= 0 || ally.hp >= ally.maxHp) continue;
+            if (h._allyHealTimers[ally.id]) continue;
+            if (this.closestPointOnBall(ally, h.x, h.y).dist <= h.radius) {
+              h._allyHealTimers[ally.id] = h.healRate || 0.72;
+              this.healBall(ally, h.healOwnerTick);
+            }
+          }
         }
         let consumedTrap = false;
         const fieldRange = h.radius * (h.fieldScale || 1.3);
@@ -3035,7 +3252,7 @@ export class ArenaSimulation {
           const dist = Math.hypot(dx, dy);
           const cpDist = this.closestPointOnBall(enemy, h.x, h.y).dist;
 
-          // Continuous physics forces (gravity pull, repulsor push, tornado swirl, anchor leash)
+          // Continuous physics forces (gravity pull, repulsor push, tornado swirl, anchor leash, ice slide)
           if (dist > 0.01 && cpDist <= fieldRange) {
             const nx = dx / dist;
             const ny = dy / dist;
@@ -3055,6 +3272,10 @@ export class ArenaSimulation {
             if (h.swirlForce) {
               enemy.vx += (-ny * h.swirlForce - nx * h.swirlForce * 0.35) * dt;
               enemy.vy += (nx * h.swirlForce - ny * h.swirlForce * 0.35) * dt;
+            }
+            if (h.iceSlide && cpDist <= h.radius * 0.95) {
+              enemy.vx += -ny * h.iceSlide * dt;
+              enemy.vy += nx * h.iceSlide * dt;
             }
             if (h.leashRadius && dist > h.leashRadius) {
               enemy.vx -= nx * (dist - h.leashRadius) * 8.5 * dt;
@@ -3084,10 +3305,20 @@ export class ArenaSimulation {
             }
             if (!h.tickTimers[enemy.id]) {
               h.tickTimers[enemy.id] = h.tickRate;
-              const dmg = h.speedDmgScale
+              let dmg = h.speedDmgScale
                 ? Math.max(h.dmg, Math.round(Math.hypot(enemy.vx, enemy.vy) * 0.022))
                 : h.dmg;
+              if (h.rampDmg) {
+                h._rampCounts = h._rampCounts || {};
+                const cnt = h._rampCounts[enemy.id] || 0;
+                dmg = Math.min(h.maxRampDmg || 9, h.dmg + cnt * h.rampDmg);
+                h._rampCounts[enemy.id] = cnt + 1;
+              }
               if (dmg > 0) this.dealDamage(enemy, dmg, h.owner, 'zone');
+              if (h.slipAngular) {
+                const dir = this.rng() > 0.5 ? 1 : -1;
+                enemy.angularVel = Math.max(-14, Math.min(14, (enemy.angularVel || 0) + dir * h.slipAngular));
+              }
               if (h.slowDuration) {
                 enemy.slowTimer = Math.max(enemy.slowTimer, h.slowDuration);
               }
@@ -3226,7 +3457,7 @@ export class ArenaSimulation {
         continue;
       }
 
-      if (h.kind === 'ring_wave') {
+      if (RING_HAZARD_KINDS.has(h.kind)) {
         if (h.delay > 0) {
           h.delay -= dt;
           if (h.delay <= 0) {
@@ -3277,7 +3508,7 @@ export class ArenaSimulation {
             for (let k = this.hazards.length - 1; k >= 0; k--) {
               const oh = this.hazards[k];
               if (oh === h || oh.owner === h.owner) continue;
-              if (oh.kind === 'red_zone' || oh.kind === 'poison_spike' || oh.kind === 'pickup_drop') {
+              if (ZONE_HAZARD_KINDS.has(oh.kind) || oh.kind === 'poison_spike' || oh.kind === 'pickup_drop' || oh.kind === 'croissant_caltrop') {
                 if (Math.abs(oh.x - h.x) <= halfW + (oh.radius || 20) && Math.abs(oh.y - h.y) <= halfH + (oh.radius || 20)) {
                   this.hazards.splice(k, 1);
                   if (k < i) i--;
@@ -3309,6 +3540,16 @@ export class ArenaSimulation {
             if (cp.dist <= h.currentRadius + 16 && dist + ext.maxRadius >= h.currentRadius - 16) {
               h.hitIds[enemy.id] = true;
               this.dealDamage(enemy, h.dmg, h.owner, 'wave');
+              if (h.stunDuration) {
+                enemy.stunTimer = Math.max(enemy.stunTimer, h.stunDuration);
+              }
+              if (h.scramble) {
+                const ra = (this.rng() - 0.5) * 2 * h.scramble;
+                const sp = Math.hypot(enemy.vx, enemy.vy);
+                const cur = Math.atan2(enemy.vy, enemy.vx) + ra;
+                enemy.vx = Math.cos(cur) * sp;
+                enemy.vy = Math.sin(cur) * sp;
+              }
               if (h.knockback && dist > 0.01) {
                 enemy.vx += (dx / dist) * h.knockback;
                 enemy.vy += (dy / dist) * h.knockback;
@@ -3316,6 +3557,114 @@ export class ArenaSimulation {
             }
           }
         }
+        continue;
+      }
+
+      if (SEGMENT_HAZARD_KINDS.has(h.kind)) {
+        if (h.delay > 0) {
+          h.delay -= dt;
+          continue;
+        }
+        if (h.rotateSpeed) {
+          h.angle = (h.angle || 0) + h.rotateSpeed * dt;
+          const len = h.length || 420;
+          h.x2 = h.x1 + Math.cos(h.angle) * len;
+          h.y2 = h.y1 + Math.sin(h.angle) * len;
+        }
+        const segW = h.width || 16;
+        if (h.tickRate > 0) {
+          h.tickTimers = h.tickTimers || {};
+          for (const k of Object.keys(h.tickTimers)) {
+            h.tickTimers[k] -= dt;
+            if (h.tickTimers[k] <= 0) delete h.tickTimers[k];
+          }
+          for (const enemy of this.getEnemyBalls(h.owner)) {
+            if (enemy.phaseTimer > 0 || h.tickTimers[enemy.id]) continue;
+            if (this.segmentDistToBall(enemy, h.x1, h.y1, h.x2, h.y2) <= segW) {
+              h.tickTimers[enemy.id] = h.tickRate;
+              this.dealDamage(enemy, h.dmg, h.owner, h.kind);
+              this.addParticleBurst(enemy.x, enemy.y, '#fde047', 4);
+            }
+          }
+        } else {
+          h.hitIds = h.hitIds || {};
+          for (const enemy of this.getEnemyBalls(h.owner)) {
+            if (enemy.phaseTimer > 0 || h.hitIds[enemy.id]) continue;
+            if (this.segmentDistToBall(enemy, h.x1, h.y1, h.x2, h.y2) <= segW) {
+              h.hitIds[enemy.id] = true;
+              this.dealDamage(enemy, h.dmg, h.owner, h.kind);
+              if (h.stunDuration) {
+                enemy.stunTimer = Math.max(enemy.stunTimer, h.stunDuration);
+              }
+              if (h.slowDuration) {
+                enemy.slowTimer = Math.max(enemy.slowTimer, h.slowDuration);
+              }
+              if (h.knockback) {
+                const dx = h.x2 - h.x1;
+                const dy = h.y2 - h.y1;
+                const dl = Math.hypot(dx, dy) || 1;
+                enemy.vx += (dx / dl) * h.knockback;
+                enemy.vy += (dy / dl) * h.knockback;
+              }
+              this.addParticleBurst(enemy.x, enemy.y, '#f8fafc', 7);
+            }
+          }
+        }
+        continue;
+      }
+
+      if (h.kind === 'zeus_pillar') {
+        h.delay -= dt;
+        if (h.delay <= 0 && !h.struck) {
+          h.struck = true;
+          for (const enemy of this.getEnemyBalls(h.owner)) {
+            if (enemy.phaseTimer > 0) continue;
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
+              this.dealDamage(enemy, h.dmg, h.owner, 'zeus_pillar');
+              if (h.stunDuration) enemy.stunTimer = Math.max(enemy.stunTimer, h.stunDuration);
+              if (h.knockback) {
+                const dx = enemy.x - h.x;
+                const dy = enemy.y - h.y;
+                const d = Math.hypot(dx, dy) || 1;
+                enemy.vx += (dx / d) * h.knockback;
+                enemy.vy += (dy / d) * h.knockback;
+              }
+            }
+          }
+          this.addParticleBurst(h.x, h.y, '#fde047', 16);
+          this.triggerShake(8, 0.16);
+          this.emitText(h.x, h.y - 20, 'ZEUS!', '#fde047');
+          h.ttl = Math.min(h.ttl, 0.25);
+        }
+        continue;
+      }
+
+      if (h.kind === 'croissant_caltrop') {
+        const minX = b.left + 16;
+        const maxX = b.right - 16;
+        const minY = b.top + 16;
+        const maxY = b.bottom - 16;
+        h.x = minX <= maxX ? Math.max(minX, Math.min(maxX, h.x)) : (b.left + b.right) * 0.5;
+        h.y = minY <= maxY ? Math.max(minY, Math.min(maxY, h.y)) : (b.top + b.bottom) * 0.5;
+        let sprung = false;
+        for (const enemy of this.getEnemyBalls(h.owner)) {
+          if (enemy.phaseTimer > 0) continue;
+          if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
+            this.dealDamage(enemy, h.dmg, h.owner, 'caltrop');
+            if (h.slowDuration) enemy.slowTimer = Math.max(enemy.slowTimer, h.slowDuration);
+            if (h.knockback) {
+              const dx = enemy.x - h.x;
+              const dy = enemy.y - h.y;
+              const d = Math.hypot(dx, dy) || 1;
+              enemy.vx += (dx / d) * h.knockback;
+              enemy.vy += (dy / d) * h.knockback;
+            }
+            this.addParticleBurst(h.x, h.y, '#fbbf24', 8);
+            sprung = true;
+            break;
+          }
+        }
+        if (sprung) this.hazards.splice(i, 1);
         continue;
       }
 
@@ -3359,7 +3708,7 @@ export class ArenaSimulation {
         continue;
       }
 
-      if (h.kind === 'pickup_drop') {
+      if (h.kind === 'pickup_drop' || h.kind === 'fiesta_candy') {
         if (h.vx || h.vy) {
           h.x += h.vx * dt;
           h.y += h.vy * dt;
@@ -3377,6 +3726,9 @@ export class ArenaSimulation {
           if (enemy.phaseTimer > 0) continue;
           if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
             this.dealDamage(enemy, h.enemyDmg, h.owner, 'drop');
+            if (h.enemyBurnTicks > 0) {
+              this.applyPoison(enemy, 2, h.enemyBurnTicks, h.owner);
+            }
             this.addParticleBurst(h.x, h.y, '#fda4af', 6);
             taken = true;
             break;
@@ -3384,9 +3736,12 @@ export class ArenaSimulation {
         }
         if (!taken && !(h.allyGrace > 0)) {
           for (const ally of this.balls) {
-            if (ally.owner !== h.owner || ally.hp <= 0 || ally.hp >= ally.maxHp) continue;
+            if (ally.owner !== h.owner || ally.hp <= 0) continue;
+            if (h.kind === 'pickup_drop' && ally.hp >= ally.maxHp) continue;
+            if (h.kind === 'fiesta_candy' && ally.hp >= ally.maxHp && !h.speedBoost) continue;
             if (this.closestPointOnBall(ally, h.x, h.y).dist <= h.radius) {
               this.healBall(ally, h.heal);
+              if (h.speedBoost) this.scaleBallSpeed(ally, h.speedBoost);
               this.addParticleBurst(h.x, h.y, '#86efac', 6);
               taken = true;
               break;
@@ -3427,19 +3782,76 @@ export class ArenaSimulation {
 
   updateProjectiles(dt) {
     const b = this.bounds;
+    const spawnHotTea = (p) => {
+      const r = p.teaRadius || 70;
+      const minX = b.left + 32;
+      const maxX = b.right - 32;
+      const minY = b.top + 32;
+      const maxY = b.bottom - 32;
+      const tx = minX <= maxX ? Math.max(minX, Math.min(maxX, p.x)) : (b.left + b.right) * 0.5;
+      const ty = minY <= maxY ? Math.max(minY, Math.min(maxY, p.y)) : (b.top + b.bottom) * 0.5;
+      this.addHazard(
+        {
+          kind: 'hot_tea',
+          owner: p.owner,
+          x: tx,
+          y: ty,
+          radius: r,
+          dmg: p.teaDmg || 3.2,
+          slowDuration: 0.5,
+          healOwnerTick: p.teaHeal || 2,
+          healRate: 0.72,
+          tickRate: 0.45,
+          ttl: 4.5,
+          tickTimers: {},
+        },
+        3
+      );
+      this.addParticleBurst(tx, ty, '#d97706', 10);
+    };
+    const reelPlungerParent = (p, tx, ty) => {
+      const parent = this.balls.find((ball) => ball.id === p.parentId && ball.hp > 0);
+      if (!parent) return;
+      const dx = tx - parent.x;
+      const dy = ty - parent.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const pullSp = 580;
+      parent.vx = (dx / dist) * pullSp;
+      parent.vy = (dy / dist) * pullSp;
+      parent.dashTimer = Math.max(parent.dashTimer, 0.22);
+      this.emitText(parent.x, parent.y - parent.radius - 10, 'PLUNGER!', '#dc143c');
+      this.addParticleBurst(tx, ty, '#dc143c', 8);
+    };
+
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.ttl -= dt;
       if (p.ttl <= 0) {
+        if (p.kind === 'teacup_mortar') {
+          this._actingBallId = p.sourceBallId || this.selectedBallIds[p.owner] || null;
+          this._actingEntityId = p.sourceEntityId || null;
+          try {
+            spawnHotTea(p);
+          } finally {
+            this._actingBallId = null;
+            this._actingEntityId = null;
+          }
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
       if (p.teleportCd > 0) p.teleportCd = Math.max(0, p.teleportCd - dt);
+      if (p.hitTimers) {
+        for (const k of Object.keys(p.hitTimers)) {
+          p.hitTimers[k] -= dt;
+          if (p.hitTimers[k] <= 0) delete p.hitTimers[k];
+        }
+      }
 
       this._actingBallId = p.sourceBallId || this.selectedBallIds[p.owner] || null;
       this._actingEntityId = p.sourceEntityId || null;
       try {
-        if (p.kind === 'boomerang') {
+        if (p.kind === 'boomerang' || p.kind === 'pizza_slice_wheel') {
           p.returnTimer = (p.returnTimer ?? 0.55) - dt;
           const parent = this.balls.find((ball) => ball.id === p.parentId && ball.hp > 0);
           if (p.returnTimer <= 0 && parent) {
@@ -3490,6 +3902,18 @@ export class ArenaSimulation {
 
         p.x += p.vx * dt;
         p.y += p.vy * dt;
+        if (p.swayAmp) {
+          p.swayPhase = (p.swayPhase || 0) + dt * (p.swayFreq || 6.5);
+          const sp = Math.hypot(p.vx, p.vy) || 1;
+          const sway = Math.cos(p.swayPhase) * p.swayAmp;
+          p.x += (-p.vy / sp) * sway * dt;
+          p.y += (p.vx / sp) * sway * dt;
+        }
+        if (p.kind === 'pizza_slice_wheel' || p.kind === 'chakra_wheel') {
+          p.angle = ((p.angle || 0) + (p.kind === 'chakra_wheel' ? 14 : 12) * dt) % (Math.PI * 2);
+        } else if (p.kind === 'horse_bow_arrow' || p.kind === 'prism_laser') {
+          p.angle = Math.atan2(p.vy, p.vx);
+        }
 
         // Wall interaction (harpoon/boomerang/crystal prism bounces)
         if (!p.piercing || p.bouncesLeft > 0) {
@@ -3516,6 +3940,16 @@ export class ArenaSimulation {
               hitWall = true;
             }
           }
+          if ((wallX || wallY) && p.dmgPerBounce) {
+            p.dmg += p.dmgPerBounce;
+            const curSp = Math.hypot(p.vx, p.vy);
+            if (curSp > 1 && curSp < 780) {
+              const boost = Math.min(780, curSp * 1.05) / curSp;
+              p.vx *= boost;
+              p.vy *= boost;
+            }
+            this.addParticleBurst(p.x, p.y, '#7dd3fc', 4);
+          }
           if ((wallX || wallY) && p.splitOnWall) {
             p.splitOnWall = false;
             const base = Math.atan2(p.vy, p.vx);
@@ -3538,6 +3972,11 @@ export class ArenaSimulation {
             }
           }
           if (hitWall && !p.piercing) {
+            if (p.kind === 'plunger_shot') {
+              reelPlungerParent(p, p.x, p.y);
+            } else if (p.kind === 'teacup_mortar') {
+              spawnHotTea(p);
+            }
             this.projectiles.splice(i, 1);
             continue;
           }
@@ -3570,7 +4009,13 @@ export class ArenaSimulation {
         // Enemy collision
         let consumed = false;
         for (const enemy of this.getEnemyBalls(p.owner)) {
-          if (enemy.phaseTimer > 0 || (p.hitIds && p.hitIds[enemy.id])) continue;
+          if (
+            enemy.phaseTimer > 0 ||
+            (p.hitIds && p.hitIds[enemy.id]) ||
+            (p.hitTimers && p.hitTimers[enemy.id] > 0)
+          ) {
+            continue;
+          }
           if (this.closestPointOnBall(enemy, p.x, p.y).dist <= p.radius) {
             // Check directional Shield Arc reflection
             if (enemy.shieldHalfWidth > 0 && enemy.reflectProj && !p.piercing) {
@@ -3595,7 +4040,12 @@ export class ArenaSimulation {
               }
             }
 
-            if (p.hitIds) p.hitIds[enemy.id] = true;
+            if (p.pierceCd > 0) {
+              p.hitTimers = p.hitTimers || {};
+              p.hitTimers[enemy.id] = p.pierceCd;
+            } else if (p.hitIds) {
+              p.hitIds[enemy.id] = true;
+            }
             this.dealDamage(enemy, p.dmg, p.owner, p.kind);
 
             if (p.poisonTicks) {
@@ -3629,6 +4079,10 @@ export class ArenaSimulation {
               enemy.hookSpinTimer = Math.max(enemy.hookSpinTimer, p.spinDuration || 0.95);
               this.emitText(enemy.x, enemy.y - enemy.radius - 10, 'SPIN OUT!', '#94a3b8');
               this.addParticleBurst(enemy.x, enemy.y, '#cbd5e1', 8);
+            } else if (p.kind === 'plunger_shot') {
+              reelPlungerParent(p, enemy.x, enemy.y);
+            } else if (p.kind === 'teacup_mortar') {
+              spawnHotTea(p);
             }
 
             if (!p.piercing) {
