@@ -3,3 +3,5 @@ __pycache__/
 .DS_Store
 *.log
 videos/
+.agents/
+tests/e2e/__pycache__/

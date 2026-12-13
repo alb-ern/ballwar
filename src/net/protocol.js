@@ -75,6 +75,14 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       vx: Math.round(b.vx * 10) / 10,
       vy: Math.round(b.vy * 10) / 10,
       radius: Math.round(b.radius * 10) / 10,
+      _defRadius: b._defRadius ?? b.radius,
+      shape: b.shape || 'circle',
+      shapeDims: b.shapeDims ? { ...b.shapeDims } : null,
+      angle: Math.round((b.angle || 0) * 1000) / 1000,
+      angularVel: Math.round((b.angularVel || 0) * 100) / 100,
+      facing: b.facing ?? 1,
+      hpRadius: b.hpRadius ?? null,
+      visualBottomOffset: b.visualBottomOffset ?? 0,
       hp: Math.round(b.hp * 10) / 10,
       maxHp: b.maxHp,
       flashTimer: b.flashTimer,
@@ -102,6 +110,20 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
         coins: b.state?.coins,
         slotText: b.state?.slotText,
         _mimicId: b.state?._mimicId,
+        drift: b.state?.drift,
+        turbo: b.state?.turbo,
+        chomp: b.state?.chomp,
+        fuel: b.state?.fuel,
+        stance: b.state?.stance,
+        apm: b.state?.apm,
+        beatPhase: b.state?.beatPhase,
+        neutralShield: b.state?.neutralShield,
+        goldStacks: b.state?.goldStacks,
+        monsoon: b.state?.monsoon,
+        kickCharge: b.state?.kickCharge,
+        desiredAngle: b.state?.desiredAngle,
+        forwardSpeed: b.state?.forwardSpeed,
+        stacks: b.state?.stacks,
       },
     })),
     hazards: sim.hazards.map((h) => ({
@@ -129,6 +151,8 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       armTimer: h.armTimer,
       telegraph: h.telegraph,
       horizontal: h.horizontal,
+      angle: h.angle,
+      facing: h.facing,
       ttl: h.ttl,
     })),
     projectiles: sim.projectiles.map((p) => ({
@@ -142,6 +166,7 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       vx: Math.round(p.vx * 10) / 10,
       vy: Math.round(p.vy * 10) / 10,
       radius: p.radius,
+      angle: p.angle,
       color: p.color,
     })),
     helpers: sim.helpers.map((h) => ({
@@ -154,6 +179,8 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       orbitRadius: h.orbitRadius,
       hitRadius: h.hitRadius,
       radius: h.radius,
+      angle: h.angle,
+      facing: h.facing,
       dmg: h.dmg,
     })),
     texts: newTexts,
@@ -197,12 +224,23 @@ export function applySnapshot(mirrorSim, snap) {
     const trail = prevTrails.get(b.id) || [];
     trail.push({ x: b.x, y: b.y });
     if (trail.length > 9) trail.shift();
-    return { ...b, trail };
+    return {
+      shape: 'circle',
+      shapeDims: null,
+      angle: 0,
+      angularVel: 0,
+      facing: 1,
+      hpRadius: null,
+      visualBottomOffset: 0,
+      ...b,
+      _defRadius: b._defRadius ?? b.radius,
+      trail,
+    };
   });
 
-  mirrorSim.hazards = snap.hazards;
-  mirrorSim.projectiles = snap.projectiles;
-  mirrorSim.helpers = snap.helpers;
+  mirrorSim.hazards = snap.hazards || [];
+  mirrorSim.projectiles = snap.projectiles || [];
+  mirrorSim.helpers = snap.helpers || [];
 
   if (snap.texts && snap.texts.length) {
     mirrorSim.floatingTexts.push(...snap.texts);
@@ -220,8 +258,23 @@ export function stepMirrorVisuals(mirrorSim, dt) {
   const b = mirrorSim.bounds;
   for (const ball of mirrorSim.balls) {
     if (ball.stunTimer > 0) continue;
-    ball.x = Math.max(b.left + ball.radius, Math.min(b.right - ball.radius, ball.x + ball.vx * dt));
-    ball.y = Math.max(b.top + ball.radius, Math.min(b.bottom - ball.radius, ball.y + ball.vy * dt));
+    if (ball.angularVel) {
+      ball.angle = (ball.angle || 0) + ball.angularVel * dt;
+    }
+    const ext =
+      typeof mirrorSim.getBallExtent === 'function'
+        ? mirrorSim.getBallExtent(ball)
+        : { minX: -ball.radius, maxX: ball.radius, minY: -ball.radius, maxY: ball.radius };
+    const eMinX = ext.minX ?? -(ext.halfX ?? ball.radius);
+    const eMaxX = ext.maxX ?? (ext.halfX ?? ball.radius);
+    const eMinY = ext.minY ?? -(ext.halfY ?? ball.radius);
+    const eMaxY = ext.maxY ?? (ext.halfY ?? ball.radius);
+    const minX = b.left - eMinX;
+    const maxX = b.right - eMaxX;
+    const minY = b.top - eMinY;
+    const maxY = b.bottom - eMaxY;
+    ball.x = minX <= maxX ? Math.max(minX, Math.min(maxX, ball.x + ball.vx * dt)) : (b.left + b.right) * 0.5;
+    ball.y = minY <= maxY ? Math.max(minY, Math.min(maxY, ball.y + ball.vy * dt)) : (b.top + b.bottom) * 0.5;
   }
   for (const p of mirrorSim.projectiles) {
     p.x += p.vx * dt;

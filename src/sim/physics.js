@@ -60,6 +60,1074 @@ function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
   return dx * dx + dy * dy;
 }
 
+function normalizeAngle(a) {
+  let out = Number.isFinite(a) ? a : 0;
+  while (out > Math.PI) out -= Math.PI * 2;
+  while (out < -Math.PI) out += Math.PI * 2;
+  return out;
+}
+
+function getShapeScale(ball) {
+  const defR = ball._defRadius || ball.radius || 50;
+  if (!(defR > 0) || !(ball.radius > 0)) return 1;
+  return Math.max(0.5, Math.min(1.25, ball.radius / defR));
+}
+
+export function getCapsuleSegment(ball) {
+  const s = getShapeScale(ball);
+  const d = ball.shapeDims || {};
+  const hl = (d.halfLen ?? 72) * s;
+  const cr = (d.capRadius ?? 21) * s;
+  const ang = Number.isFinite(ball.angle) ? ball.angle : 0;
+  const ux = Math.cos(ang);
+  const uy = Math.sin(ang);
+  return {
+    ax: ball.x - ux * hl,
+    ay: ball.y - uy * hl,
+    bx: ball.x + ux * hl,
+    by: ball.y + uy * hl,
+    halfLen: hl,
+    capRadius: cr,
+    ux,
+    uy,
+  };
+}
+
+export function getBallConvexParts(ball) {
+  const shape = ball.shape || 'circle';
+  if (shape === 'circle' || shape === 'capsule') return null;
+
+  const s = getShapeScale(ball);
+  const ang = Number.isFinite(ball.angle) ? ball.angle : 0;
+  const c = Math.cos(ang);
+  const sn = Math.sin(ang);
+  const d = ball.shapeDims || {};
+  const rot = (lx, ly) => ({
+    x: ball.x + lx * c - ly * sn,
+    y: ball.y + lx * sn + ly * c,
+  });
+
+  if (shape === 'rect' || shape === 'vehicle') {
+    const hw = (d.halfW ?? ball.radius) * s;
+    const hh = (d.halfH ?? ball.radius * 0.6) * s;
+    return [[rot(-hw, -hh), rot(hw, -hh), rot(hw, hh), rot(-hw, hh)]];
+  }
+
+  if (shape === 'triangle') {
+    const R = (d.triRadius ?? ball.radius * 1.15) * s;
+    const verts = [];
+    for (let k = 0; k < 3; k++) {
+      const ak = ang - Math.PI / 2 + (k * Math.PI * 2) / 3;
+      verts.push({
+        x: ball.x + Math.cos(ak) * R,
+        y: ball.y + Math.sin(ak) * R,
+      });
+    }
+    return [verts];
+  }
+
+  if (shape === 'nepal') {
+    const hw = (d.halfW ?? 52) * s;
+    const hh = (d.halfH ?? 56) * s;
+    const upper = [rot(-hw, -hh), rot(hw, -0.16 * hh), rot(-hw, -0.16 * hh)];
+    const lower = [rot(-hw, -0.16 * hh), rot(-0.08 * hw, -0.16 * hh), rot(hw, hh), rot(-hw, hh)];
+    return [upper, lower];
+  }
+
+  return null;
+}
+
+export function getBallInertia(ball) {
+  const m = Math.max(0.2, ball.mass || 1);
+  const s = getShapeScale(ball);
+  const d = ball.shapeDims || {};
+  let raw;
+  switch (ball.shape) {
+    case 'capsule': {
+      const L = 2 * (d.halfLen ?? 72) * s;
+      const cr = (d.capRadius ?? 21) * s;
+      raw = m * ((L * L) / 12 + cr * cr * 0.5);
+      break;
+    }
+    case 'rect':
+    case 'vehicle': {
+      const w = 2 * (d.halfW ?? ball.radius) * s;
+      const h = 2 * (d.halfH ?? ball.radius * 0.6) * s;
+      raw = (m * (w * w + h * h)) / 12;
+      break;
+    }
+    case 'triangle': {
+      const R = (d.triRadius ?? ball.radius * 1.15) * s;
+      raw = 0.25 * m * R * R;
+      break;
+    }
+    case 'nepal': {
+      const w = 2 * (d.halfW ?? 52) * s;
+      const h = 2 * (d.halfH ?? 56) * s;
+      raw = (m * (w * w + h * h)) / 16;
+      break;
+    }
+    default:
+      raw = 0.5 * m * ball.radius * ball.radius;
+  }
+  return Math.max(m * 350, raw);
+}
+
+export function getBallExtent(ball) {
+  const shape = ball.shape || 'circle';
+  if (shape === 'circle') {
+    const r = ball.radius;
+    return { halfX: r, halfY: r, minX: -r, maxX: r, minY: -r, maxY: r, maxRadius: r };
+  }
+  if (shape === 'capsule') {
+    const cap = getCapsuleSegment(ball);
+    const hx = Math.abs(cap.ux) * cap.halfLen + cap.capRadius;
+    const hy = Math.abs(cap.uy) * cap.halfLen + cap.capRadius;
+    return {
+      halfX: hx,
+      halfY: hy,
+      minX: -hx,
+      maxX: hx,
+      minY: -hy,
+      maxY: hy,
+      maxRadius: cap.halfLen + cap.capRadius,
+    };
+  }
+  if (shape === 'rect' || shape === 'vehicle') {
+    const s = getShapeScale(ball);
+    const d = ball.shapeDims || {};
+    const hw = (d.halfW ?? ball.radius) * s;
+    const hh = (d.halfH ?? ball.radius * 0.6) * s;
+    const ang = Number.isFinite(ball.angle) ? ball.angle : 0;
+    const c = Math.abs(Math.cos(ang));
+    const sn = Math.abs(Math.sin(ang));
+    const hx = c * hw + sn * hh;
+    const hy = sn * hw + c * hh;
+    return {
+      halfX: hx,
+      halfY: hy,
+      minX: -hx,
+      maxX: hx,
+      minY: -hy,
+      maxY: hy,
+      maxRadius: Math.hypot(hw, hh),
+    };
+  }
+  const parts = getBallConvexParts(ball);
+  if (!parts || parts.length === 0) {
+    const r = ball.radius;
+    return { halfX: r, halfY: r, minX: -r, maxX: r, minY: -r, maxY: r, maxRadius: r };
+  }
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let maxRadius = 0;
+  for (const verts of parts) {
+    for (const v of verts) {
+      const rx = v.x - ball.x;
+      const ry = v.y - ball.y;
+      if (rx < minX) minX = rx;
+      if (rx > maxX) maxX = rx;
+      if (ry < minY) minY = ry;
+      if (ry > maxY) maxY = ry;
+      const mr = Math.hypot(rx, ry);
+      if (mr > maxRadius) maxRadius = mr;
+    }
+  }
+  return {
+    halfX: Math.max(Math.abs(minX), Math.abs(maxX)),
+    halfY: Math.max(Math.abs(minY), Math.abs(maxY)),
+    minX,
+    maxX,
+    minY,
+    maxY,
+    maxRadius,
+  };
+}
+
+function segmentToSegmentClosest(p1x, p1y, q1x, q1y, p2x, p2y, q2x, q2y) {
+  const d1x = q1x - p1x;
+  const d1y = q1y - p1y;
+  const d2x = q2x - p2x;
+  const d2y = q2y - p2y;
+  const rx = p1x - p2x;
+  const ry = p1y - p2y;
+  const a = d1x * d1x + d1y * d1y;
+  const e = d2x * d2x + d2y * d2y;
+  const f = d2x * rx + d2y * ry;
+  let s = 0;
+  let t = 0;
+  if (a <= 1e-8 && e <= 1e-8) {
+    s = 0;
+    t = 0;
+  } else if (a <= 1e-8) {
+    s = 0;
+    t = Math.max(0, Math.min(1, f / e));
+  } else {
+    const c = d1x * rx + d1y * ry;
+    if (e <= 1e-8) {
+      t = 0;
+      s = Math.max(0, Math.min(1, -c / a));
+    } else {
+      const b = d1x * d2x + d1y * d2y;
+      const denom = a * e - b * b;
+      if (denom > 1e-6 * a * e) {
+        s = Math.max(0, Math.min(1, (b * f - c * e) / denom));
+        t = (b * s + f) / e;
+        if (t < 0) {
+          t = 0;
+          s = Math.max(0, Math.min(1, -c / a));
+        } else if (t > 1) {
+          t = 1;
+          s = Math.max(0, Math.min(1, (b - c) / a));
+        }
+      } else {
+        // Nearly parallel segments: project B onto A's [0, 1] range and use overlap midpoint
+        const s0 = ((p2x - p1x) * d1x + (p2y - p1y) * d1y) / a;
+        const s1 = ((q2x - p1x) * d1x + (q2y - p1y) * d1y) / a;
+        const lo = Math.max(0, Math.min(s0, s1));
+        const hi = Math.min(1, Math.max(s0, s1));
+        if (lo <= hi) {
+          s = 0.5 * (lo + hi);
+        } else {
+          s = Math.max(s0, s1) < 0 ? 0 : 1;
+        }
+        t = Math.max(0, Math.min(1, (b * s + f) / e));
+      }
+    }
+  }
+  const c1x = p1x + d1x * s;
+  const c1y = p1y + d1y * s;
+  const c2x = p2x + d2x * t;
+  const c2y = p2y + d2y * t;
+  const dx = c2x - c1x;
+  const dy = c2y - c1y;
+  const distSq = dx * dx + dy * dy;
+  return { ax: c1x, ay: c1y, bx: c2x, by: c2y, distSq, dist: Math.sqrt(distSq) };
+}
+
+function getPolyCentroid(verts) {
+  let cx = 0;
+  let cy = 0;
+  for (const v of verts) {
+    cx += v.x;
+    cy += v.y;
+  }
+  const inv = 1 / verts.length;
+  return { x: cx * inv, y: cy * inv };
+}
+
+function getPolyEdgeNormals(verts) {
+  const c = getPolyCentroid(verts);
+  const normals = [];
+  for (let i = 0; i < verts.length; i++) {
+    const a = verts[i];
+    const b = verts[(i + 1) % verts.length];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const elen = Math.hypot(ex, ey);
+    if (elen <= 1e-8) continue;
+    let nx = ey / elen;
+    let ny = -ex / elen;
+    if ((c.x - a.x) * nx + (c.y - a.y) * ny > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    normals.push({ x: nx, y: ny });
+  }
+  return normals;
+}
+
+function closestPointToConvexPoly(verts, px, py) {
+  const c = getPolyCentroid(verts);
+  let inside = true;
+  let bestDist = Infinity;
+  let bestX = verts[0].x;
+  let bestY = verts[0].y;
+  let bestNx = 1;
+  let bestNy = 0;
+
+  for (let i = 0; i < verts.length; i++) {
+    const a = verts[i];
+    const b = verts[(i + 1) % verts.length];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const lenSq = ex * ex + ey * ey;
+    const elen = Math.sqrt(lenSq);
+    if (elen <= 1e-8) continue;
+
+    let enx = ey / elen;
+    let eny = -ex / elen;
+    if ((c.x - a.x) * enx + (c.y - a.y) * eny > 0) {
+      enx = -enx;
+      eny = -eny;
+    }
+
+    const planeDist = (px - a.x) * enx + (py - a.y) * eny;
+    if (planeDist > 1e-6) {
+      inside = false;
+    }
+
+    const t = Math.max(0, Math.min(1, ((px - a.x) * ex + (py - a.y) * ey) / lenSq));
+    const qx = a.x + t * ex;
+    const qy = a.y + t * ey;
+    const d = Math.hypot(px - qx, py - qy);
+    if (d < bestDist) {
+      bestDist = d;
+      bestX = qx;
+      bestY = qy;
+      bestNx = enx;
+      bestNy = eny;
+    }
+  }
+
+  if (inside) {
+    return { x: bestX, y: bestY, nx: bestNx, ny: bestNy, dist: 0, insidePen: bestDist };
+  }
+  const dx = px - bestX;
+  const dy = py - bestY;
+  const d = bestDist;
+  return {
+    x: bestX,
+    y: bestY,
+    nx: d > 1e-6 ? dx / d : bestNx,
+    ny: d > 1e-6 ? dy / d : bestNy,
+    dist: d,
+    insidePen: 0,
+  };
+}
+
+function pointInConvexPoly(px, py, verts) {
+  const c = getPolyCentroid(verts);
+  for (let i = 0; i < verts.length; i++) {
+    const a = verts[i];
+    const b = verts[(i + 1) % verts.length];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const elen = Math.hypot(ex, ey);
+    if (elen <= 1e-8) continue;
+    let enx = ey / elen;
+    let eny = -ex / elen;
+    if ((c.x - a.x) * enx + (c.y - a.y) * eny > 0) {
+      enx = -enx;
+      eny = -eny;
+    }
+    if ((px - a.x) * enx + (py - a.y) * eny > 1e-6) return false;
+  }
+  return true;
+}
+
+function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+  const cross = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = cross(cx, cy, dx, dy, ax, ay);
+  const d2 = cross(cx, cy, dx, dy, bx, by);
+  const d3 = cross(ax, ay, bx, by, cx, cy);
+  const d4 = cross(ax, ay, bx, by, dx, dy);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return true;
+  }
+  const onSeg = (px, py, qx, qy, rx, ry) =>
+    Math.min(px, qx) - 1e-6 <= rx &&
+    rx <= Math.max(px, qx) + 1e-6 &&
+    Math.min(py, qy) - 1e-6 <= ry &&
+    ry <= Math.max(py, qy) + 1e-6;
+  if (Math.abs(d1) <= 1e-6 && onSeg(cx, cy, dx, dy, ax, ay)) return true;
+  if (Math.abs(d2) <= 1e-6 && onSeg(cx, cy, dx, dy, bx, by)) return true;
+  if (Math.abs(d3) <= 1e-6 && onSeg(ax, ay, bx, by, cx, cy)) return true;
+  if (Math.abs(d4) <= 1e-6 && onSeg(ax, ay, bx, by, dx, dy)) return true;
+  return false;
+}
+
+function closestPointOnNepal(ball, px, py, pushRadius = 0) {
+  const s = getShapeScale(ball);
+  const d = ball.shapeDims || {};
+  const hw = (d.halfW ?? 52) * s;
+  const hh = (d.halfH ?? 56) * s;
+  const ang = Number.isFinite(ball.angle) ? ball.angle : 0;
+  const c = Math.cos(ang);
+  const sn = Math.sin(ang);
+  const dx = px - ball.x;
+  const dy = py - ball.y;
+  const lx = dx * c + dy * sn;
+  const ly = -dx * sn + dy * c;
+
+  const upperLocal = [
+    { x: -hw, y: -hh },
+    { x: hw, y: -0.16 * hh },
+    { x: -hw, y: -0.16 * hh },
+  ];
+  const lowerLocal = [
+    { x: -hw, y: -0.16 * hh },
+    { x: -0.08 * hw, y: -0.16 * hh },
+    { x: hw, y: hh },
+    { x: -hw, y: hh },
+  ];
+  const inside = pointInConvexPoly(lx, ly, upperLocal) || pointInConvexPoly(lx, ly, lowerLocal);
+
+  // Exterior boundary only (excludes internal shared seam [-hw, -0.08*hw] at y = -0.16*hh)
+  const extVerts = [
+    { x: -hw, y: -hh },
+    { x: hw, y: -0.16 * hh },
+    { x: -0.08 * hw, y: -0.16 * hh },
+    { x: hw, y: hh },
+    { x: -hw, y: hh },
+  ];
+
+  const localBoundaryDist = (plx, ply) => {
+    let minD = Infinity;
+    for (let i = 0; i < extVerts.length; i++) {
+      const va = extVerts[i];
+      const vb = extVerts[(i + 1) % extVerts.length];
+      const ex = vb.x - va.x;
+      const ey = vb.y - va.y;
+      const lenSq = ex * ex + ey * ey;
+      if (lenSq <= 1e-8) continue;
+      const t = Math.max(0, Math.min(1, ((plx - va.x) * ex + (ply - va.y) * ey) / lenSq));
+      const distE = Math.hypot(plx - (va.x + t * ex), ply - (va.y + t * ey));
+      if (distE < minD) minD = distE;
+    }
+    return minD;
+  };
+
+  if (inside) {
+    let bestPen = Infinity;
+    let bestLx = extVerts[0].x;
+    let bestLy = extVerts[0].y;
+    let bestLnx = -1;
+    let bestLny = 0;
+
+    for (let i = 0; i < extVerts.length; i++) {
+      const va = extVerts[i];
+      const vb = extVerts[(i + 1) % extVerts.length];
+      const ex = vb.x - va.x;
+      const ey = vb.y - va.y;
+      const lenSq = ex * ex + ey * ey;
+      const elen = Math.sqrt(lenSq);
+      if (elen <= 1e-8) continue;
+      const enx = ey / elen;
+      const eny = -ex / elen;
+      const planeDist = (lx - va.x) * enx + (ly - va.y) * eny;
+      if (planeDist > 1e-6) continue;
+      const tRaw = ((lx - va.x) * ex + (ly - va.y) * ey) / lenSq;
+      if (tRaw < -1e-6 || tRaw > 1 + 1e-6) continue;
+      const pen = Math.max(0, -planeDist);
+      if (pushRadius > 0) {
+        const plx = lx + (pen + pushRadius + 1e-3) * enx;
+        const ply = ly + (pen + pushRadius + 1e-3) * eny;
+        if (
+          pointInConvexPoly(plx, ply, upperLocal) ||
+          pointInConvexPoly(plx, ply, lowerLocal) ||
+          localBoundaryDist(plx, ply) < pushRadius - 1e-2
+        ) {
+          continue;
+        }
+      }
+      if (pen < bestPen) {
+        bestPen = pen;
+        const t = Math.max(0, Math.min(1, tRaw));
+        bestLx = va.x + t * ex;
+        bestLy = va.y + t * ey;
+        bestLnx = enx;
+        bestLny = eny;
+      }
+    }
+
+    if (!Number.isFinite(bestPen)) {
+      // Fallback to globally-separating hull edges (0: top diag, 3: bottom, 4: left spine)
+      for (const i of [0, 3, 4]) {
+        const va = extVerts[i];
+        const vb = extVerts[(i + 1) % extVerts.length];
+        const ex = vb.x - va.x;
+        const ey = vb.y - va.y;
+        const lenSq = ex * ex + ey * ey;
+        const elen = Math.sqrt(lenSq);
+        if (elen <= 1e-8) continue;
+        const enx = ey / elen;
+        const eny = -ex / elen;
+        const pen = Math.max(0, -((lx - va.x) * enx + (ly - va.y) * eny));
+        if (pen < bestPen) {
+          bestPen = pen;
+          const t = Math.max(0, Math.min(1, ((lx - va.x) * ex + (ly - va.y) * ey) / lenSq));
+          bestLx = va.x + t * ex;
+          bestLy = va.y + t * ey;
+          bestLnx = enx;
+          bestLny = eny;
+        }
+      }
+    }
+
+    return {
+      x: ball.x + bestLx * c - bestLy * sn,
+      y: ball.y + bestLx * sn + bestLy * c,
+      nx: bestLnx * c - bestLny * sn,
+      ny: bestLnx * sn + bestLny * c,
+      dist: 0,
+      insidePen: bestPen,
+    };
+  }
+
+  let bestDist = Infinity;
+  let bestLx = extVerts[0].x;
+  let bestLy = extVerts[0].y;
+  let bestLnx = -1;
+  let bestLny = 0;
+
+  for (let i = 0; i < extVerts.length; i++) {
+    const va = extVerts[i];
+    const vb = extVerts[(i + 1) % extVerts.length];
+    const ex = vb.x - va.x;
+    const ey = vb.y - va.y;
+    const lenSq = ex * ex + ey * ey;
+    const elen = Math.sqrt(lenSq);
+    if (elen <= 1e-8) continue;
+    const enx = ey / elen;
+    const eny = -ex / elen;
+    const t = Math.max(0, Math.min(1, ((lx - va.x) * ex + (ly - va.y) * ey) / lenSq));
+    const qx = va.x + t * ex;
+    const qy = va.y + t * ey;
+    const distEdge = Math.hypot(lx - qx, ly - qy);
+    if (distEdge < bestDist) {
+      bestDist = distEdge;
+      bestLx = qx;
+      bestLy = qy;
+      bestLnx = enx;
+      bestLny = eny;
+    }
+  }
+
+  const wx = ball.x + bestLx * c - bestLy * sn;
+  const wy = ball.y + bestLx * sn + bestLy * c;
+  const wnx = bestLnx * c - bestLny * sn;
+  const wny = bestLnx * sn + bestLny * c;
+  const odx = px - wx;
+  const ody = py - wy;
+  return {
+    x: wx,
+    y: wy,
+    nx: bestDist > 1e-6 ? odx / bestDist : wnx,
+    ny: bestDist > 1e-6 ? ody / bestDist : wny,
+    dist: bestDist,
+    insidePen: 0,
+  };
+}
+
+export function closestPointOnBall(ball, px, py) {
+  const shape = ball.shape || 'circle';
+  if (shape === 'circle') {
+    const dx = px - ball.x;
+    const dy = py - ball.y;
+    const d = Math.hypot(dx, dy);
+    const nx = d > 1e-6 ? dx / d : 1;
+    const ny = d > 1e-6 ? dy / d : 0;
+    return {
+      x: ball.x + nx * ball.radius,
+      y: ball.y + ny * ball.radius,
+      nx,
+      ny,
+      dist: Math.max(0, d - ball.radius),
+    };
+  }
+
+  if (shape === 'capsule') {
+    const cap = getCapsuleSegment(ball);
+    const abx = cap.bx - cap.ax;
+    const aby = cap.by - cap.ay;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((px - cap.ax) * abx + (py - cap.ay) * aby) / lenSq)) : 0.5;
+    const sx = cap.ax + t * abx;
+    const sy = cap.ay + t * aby;
+    const dx = px - sx;
+    const dy = py - sy;
+    const d = Math.hypot(dx, dy);
+    const nx = d > 1e-6 ? dx / d : -cap.uy;
+    const ny = d > 1e-6 ? dy / d : cap.ux;
+    return {
+      x: sx + nx * cap.capRadius,
+      y: sy + ny * cap.capRadius,
+      nx,
+      ny,
+      dist: Math.max(0, d - cap.capRadius),
+    };
+  }
+
+  if (shape === 'nepal') {
+    const cp = closestPointOnNepal(ball, px, py);
+    return { x: cp.x, y: cp.y, nx: cp.nx, ny: cp.ny, dist: cp.dist };
+  }
+
+  const parts = getBallConvexParts(ball);
+  if (!parts || parts.length === 0) {
+    const dx = px - ball.x;
+    const dy = py - ball.y;
+    const d = Math.hypot(dx, dy);
+    const nx = d > 1e-6 ? dx / d : 1;
+    const ny = d > 1e-6 ? dy / d : 0;
+    return { x: ball.x + nx * ball.radius, y: ball.y + ny * ball.radius, nx, ny, dist: Math.max(0, d - ball.radius) };
+  }
+
+  let best = null;
+  for (const verts of parts) {
+    const cp = closestPointToConvexPoly(verts, px, py);
+    if (cp.dist === 0) {
+      return { x: cp.x, y: cp.y, nx: cp.nx, ny: cp.ny, dist: 0 };
+    }
+    if (!best || cp.dist < best.dist) {
+      best = cp;
+    }
+  }
+  return { x: best.x, y: best.y, nx: best.nx, ny: best.ny, dist: best.dist };
+}
+
+export function segmentDistToBall(ball, x1, y1, x2, y2) {
+  const shape = ball.shape || 'circle';
+  if (shape === 'circle') {
+    return Math.max(0, Math.sqrt(pointToSegmentDistSq(ball.x, ball.y, x1, y1, x2, y2)) - ball.radius);
+  }
+  if (shape === 'capsule') {
+    const cap = getCapsuleSegment(ball);
+    const res = segmentToSegmentClosest(x1, y1, x2, y2, cap.ax, cap.ay, cap.bx, cap.by);
+    return Math.max(0, res.dist - cap.capRadius);
+  }
+  const parts = getBallConvexParts(ball);
+  if (!parts || parts.length === 0) {
+    return Math.max(0, Math.sqrt(pointToSegmentDistSq(ball.x, ball.y, x1, y1, x2, y2)) - ball.radius);
+  }
+  let minDistSq = Infinity;
+  for (const verts of parts) {
+    if (pointInConvexPoly(x1, y1, verts) || pointInConvexPoly(x2, y2, verts)) {
+      return 0;
+    }
+    for (let i = 0; i < verts.length; i++) {
+      const a = verts[i];
+      const b = verts[(i + 1) % verts.length];
+      if (segmentsIntersect(x1, y1, x2, y2, a.x, a.y, b.x, b.y)) {
+        return 0;
+      }
+      const dSq = segmentToSegmentClosest(x1, y1, x2, y2, a.x, a.y, b.x, b.y).distSq;
+      if (dSq < minDistSq) minDistSq = dSq;
+    }
+  }
+  return Math.sqrt(minDistSq);
+}
+
+function projectVerts(verts, ax, ay) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of verts) {
+    const p = v.x * ax + v.y * ay;
+    if (p < min) min = p;
+    if (p > max) max = p;
+  }
+  return { min, max };
+}
+
+function satPolyPoly(vertsA, vertsB, skipDirA = null, skipDirB = null) {
+  const axes = [...getPolyEdgeNormals(vertsA), ...getPolyEdgeNormals(vertsB)];
+  let minDepth = Infinity;
+  let bestNx = 1;
+  let bestNy = 0;
+  let rawMinDepth = Infinity;
+  let rawNx = 1;
+  let rawNy = 0;
+
+  for (const axis of axes) {
+    const pA = projectVerts(vertsA, axis.x, axis.y);
+    const pB = projectVerts(vertsB, axis.x, axis.y);
+    const dPlus = pA.max - pB.min;
+    const dMinus = pB.max - pA.min;
+    if (dPlus <= 0 || dMinus <= 0) return null;
+    const sign = dPlus < dMinus ? 1 : -1;
+    const overlap = dPlus < dMinus ? dPlus : dMinus;
+    const nx = axis.x * sign;
+    const ny = axis.y * sign;
+    if (overlap < rawMinDepth) {
+      rawMinDepth = overlap;
+      rawNx = nx;
+      rawNy = ny;
+    }
+    if (
+      (skipDirA && nx * skipDirA.x + ny * skipDirA.y > 0.999) ||
+      (skipDirB && nx * skipDirB.x + ny * skipDirB.y < -0.999)
+    ) {
+      continue;
+    }
+    if (overlap < minDepth) {
+      minDepth = overlap;
+      bestNx = nx;
+      bestNy = ny;
+    }
+  }
+
+  if (!Number.isFinite(minDepth)) {
+    minDepth = rawMinDepth;
+    bestNx = rawNx;
+    bestNy = rawNy;
+  }
+
+  const projA = projectVerts(vertsA, bestNx, bestNy);
+  const projB = projectVerts(vertsB, bestNx, bestNy);
+  const tol = 1.5;
+  const supA = vertsA.filter((v) => v.x * bestNx + v.y * bestNy >= projA.max - tol);
+  const supB = vertsB.filter((v) => v.x * bestNx + v.y * bestNy <= projB.min + tol);
+
+  let cx = 0;
+  let cy = 0;
+  if (supA.length === 1) {
+    cx = supA[0].x;
+    cy = supA[0].y;
+  } else if (supB.length === 1) {
+    cx = supB[0].x;
+    cy = supB[0].y;
+  } else if (supA.length > 0 && supB.length > 0) {
+    const tx = -bestNy;
+    const ty = bestNx;
+    const tAs = supA.map((v) => v.x * tx + v.y * ty);
+    const tBs = supB.map((v) => v.x * tx + v.y * ty);
+    const tStart = Math.max(Math.min(...tAs), Math.min(...tBs));
+    const tEnd = Math.min(Math.max(...tAs), Math.max(...tBs));
+    const tMid = tStart <= tEnd ? 0.5 * (tStart + tEnd) : 0.5 * (0.5 * (Math.min(...tAs) + Math.max(...tAs)) + 0.5 * (Math.min(...tBs) + Math.max(...tBs)));
+    const nMid = 0.5 * (projA.max + projB.min);
+    cx = bestNx * nMid + tx * tMid;
+    cy = bestNy * nMid + ty * tMid;
+  } else {
+    const cA = getPolyCentroid(vertsA);
+    const cB = getPolyCentroid(vertsB);
+    cx = 0.5 * (cA.x + cB.x);
+    cy = 0.5 * (cA.y + cB.y);
+  }
+
+  return { nx: bestNx, ny: bestNy, depth: minDepth, cx, cy };
+}
+
+function satPolyCapsule(verts, cap, skipDirPoly = null) {
+  const axes = [...getPolyEdgeNormals(verts), { x: -cap.uy, y: cap.ux }, { x: cap.ux, y: cap.uy }];
+  for (const ep of [
+    { x: cap.ax, y: cap.ay },
+    { x: cap.bx, y: cap.by },
+  ]) {
+    const cp = closestPointToConvexPoly(verts, ep.x, ep.y);
+    const dx = ep.x - cp.x;
+    const dy = ep.y - cp.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 1e-6) {
+      axes.push({ x: dx / d, y: dy / d });
+    }
+  }
+
+  let minDepth = Infinity;
+  let bestNx = 1;
+  let bestNy = 0;
+  let rawMinDepth = Infinity;
+  let rawNx = 1;
+  let rawNy = 0;
+
+  for (const axis of axes) {
+    const pP = projectVerts(verts, axis.x, axis.y);
+    const pA = cap.ax * axis.x + cap.ay * axis.y;
+    const pB = cap.bx * axis.x + cap.by * axis.y;
+    const minC = Math.min(pA, pB) - cap.capRadius;
+    const maxC = Math.max(pA, pB) + cap.capRadius;
+    const dPlus = pP.max - minC;
+    const dMinus = maxC - pP.min;
+    if (dPlus <= 0 || dMinus <= 0) return null;
+    const sign = dPlus < dMinus ? 1 : -1;
+    const overlap = dPlus < dMinus ? dPlus : dMinus;
+    const nx = axis.x * sign;
+    const ny = axis.y * sign;
+    if (overlap < rawMinDepth) {
+      rawMinDepth = overlap;
+      rawNx = nx;
+      rawNy = ny;
+    }
+    if (skipDirPoly && nx * skipDirPoly.x + ny * skipDirPoly.y > 0.999) {
+      continue;
+    }
+    if (overlap < minDepth) {
+      minDepth = overlap;
+      bestNx = nx;
+      bestNy = ny;
+    }
+  }
+
+  if (!Number.isFinite(minDepth)) {
+    minDepth = rawMinDepth;
+    bestNx = rawNx;
+    bestNy = rawNy;
+  }
+
+  const dA = cap.ax * bestNx + cap.ay * bestNy;
+  const dB = cap.bx * bestNx + cap.by * bestNy;
+  const projP = projectVerts(verts, bestNx, bestNy);
+  const supP = verts.filter((v) => v.x * bestNx + v.y * bestNy >= projP.max - 1.5);
+  const surfOffset = cap.capRadius - minDepth * 0.5;
+
+  let sx;
+  let sy;
+  if (Math.abs(dA - dB) <= 1.5 && supP.length > 0) {
+    const tx = -bestNy;
+    const ty = bestNx;
+    const tPs = supP.map((v) => v.x * tx + v.y * ty);
+    const tMinP = Math.min(...tPs);
+    const tMaxP = Math.max(...tPs);
+    const tA = cap.ax * tx + cap.ay * ty;
+    const tB = cap.bx * tx + cap.by * ty;
+    const tMinC = Math.min(tA, tB);
+    const tMaxC = Math.max(tA, tB);
+    const tStart = Math.max(tMinP, tMinC);
+    const tEnd = Math.min(tMaxP, tMaxC);
+    const tMid = tStart <= tEnd ? 0.5 * (tStart + tEnd) : Math.max(tMinC, Math.min(tMaxC, 0.5 * (tMinP + tMaxP)));
+    const frac = Math.abs(tB - tA) > 1e-6 ? Math.max(0, Math.min(1, (tMid - tA) / (tB - tA))) : 0.5;
+    sx = cap.ax + (cap.bx - cap.ax) * frac;
+    sy = cap.ay + (cap.by - cap.ay) * frac;
+  } else if (dA < dB) {
+    sx = cap.ax;
+    sy = cap.ay;
+  } else {
+    sx = cap.bx;
+    sy = cap.by;
+  }
+
+  return {
+    nx: bestNx,
+    ny: bestNy,
+    depth: minDepth,
+    cx: sx - bestNx * surfOffset,
+    cy: sy - bestNy * surfOffset,
+  };
+}
+
+function getNepalPartSkipDir(nepalBall, partIdx, otherMinLocalX = -Infinity) {
+  const s = getShapeScale(nepalBall);
+  const hw = ((nepalBall.shapeDims || {}).halfW ?? 52) * s;
+  const ang = Number.isFinite(nepalBall.angle) ? nepalBall.angle : 0;
+  const sn = Math.sin(ang);
+  const cs = Math.cos(ang);
+  // Local (0, +1) in world space points from upper into lower
+  if (partIdx === 1) {
+    return { x: sn, y: -cs };
+  }
+  if (partIdx === 0 && otherMinLocalX < -0.08 * hw + 1e-4) {
+    return { x: -sn, y: cs };
+  }
+  return null;
+}
+
+export function collideBallsManifold(a, b) {
+  const sA = a.shape || 'circle';
+  const sB = b.shape || 'circle';
+
+  if (sA === 'circle' && sB === 'circle') {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const minDist = a.radius + b.radius;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= minDist * minDist) return null;
+    const dist = Math.sqrt(distSq) || 0.001;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const depth = minDist - dist;
+    return {
+      nx,
+      ny,
+      depth,
+      cx: a.x + nx * (a.radius - depth * 0.5),
+      cy: a.y + ny * (a.radius - depth * 0.5),
+    };
+  }
+
+  if (sA === 'capsule' && sB === 'capsule') {
+    const capA = getCapsuleSegment(a);
+    const capB = getCapsuleSegment(b);
+    const res = segmentToSegmentClosest(capA.ax, capA.ay, capA.bx, capA.by, capB.ax, capB.ay, capB.bx, capB.by);
+    const R = capA.capRadius + capB.capRadius;
+    if (res.dist >= R) return null;
+    let nx;
+    let ny;
+    if (res.dist > 1e-6) {
+      nx = (res.bx - res.ax) / res.dist;
+      ny = (res.by - res.ay) / res.dist;
+    } else {
+      nx = -capA.uy;
+      ny = capA.ux;
+      const cdx = b.x - a.x;
+      const cdy = b.y - a.y;
+      const cdist = Math.hypot(cdx, cdy);
+      const dot = cdx * nx + cdy * ny;
+      if (cdist > 1e-6 && Math.abs(dot) <= 1e-6 * cdist) {
+        nx = cdx / cdist;
+        ny = cdy / cdist;
+      } else if (dot < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+    }
+    const depth = R - res.dist;
+    return {
+      nx,
+      ny,
+      depth,
+      cx: res.ax + nx * (capA.capRadius - depth * 0.5),
+      cy: res.ay + ny * (capA.capRadius - depth * 0.5),
+    };
+  }
+
+  if ((sA === 'capsule' && sB === 'circle') || (sA === 'circle' && sB === 'capsule')) {
+    const capBall = sA === 'capsule' ? a : b;
+    const circBall = sA === 'capsule' ? b : a;
+    const cap = getCapsuleSegment(capBall);
+    const abx = cap.bx - cap.ax;
+    const aby = cap.by - cap.ay;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((circBall.x - cap.ax) * abx + (circBall.y - cap.ay) * aby) / lenSq)) : 0.5;
+    const sx = cap.ax + t * abx;
+    const sy = cap.ay + t * aby;
+    const dx = circBall.x - sx;
+    const dy = circBall.y - sy;
+    const d = Math.hypot(dx, dy);
+    const R = circBall.radius + cap.capRadius;
+    if (d >= R) return null;
+    const nxCapToCirc = d > 1e-6 ? dx / d : -cap.uy;
+    const nyCapToCirc = d > 1e-6 ? dy / d : cap.ux;
+    const depth = R - d;
+    const cx = sx + nxCapToCirc * (cap.capRadius - depth * 0.5);
+    const cy = sy + nyCapToCirc * (cap.capRadius - depth * 0.5);
+    return sA === 'capsule'
+      ? { nx: nxCapToCirc, ny: nyCapToCirc, depth, cx, cy }
+      : { nx: -nxCapToCirc, ny: -nyCapToCirc, depth, cx, cy };
+  }
+
+  if (sA === 'circle' || sB === 'circle') {
+    const polyBall = sA === 'circle' ? b : a;
+    const circBall = sA === 'circle' ? a : b;
+    if (polyBall.shape === 'nepal') {
+      const cp = closestPointOnNepal(polyBall, circBall.x, circBall.y, circBall.radius);
+      if (cp.dist >= circBall.radius) return null;
+      let nxPolyToCirc;
+      let nyPolyToCirc;
+      let depth;
+      if (cp.dist > 1e-6) {
+        nxPolyToCirc = (circBall.x - cp.x) / cp.dist;
+        nyPolyToCirc = (circBall.y - cp.y) / cp.dist;
+        depth = circBall.radius - cp.dist;
+      } else {
+        nxPolyToCirc = cp.nx;
+        nyPolyToCirc = cp.ny;
+        depth = circBall.radius + cp.insidePen;
+      }
+      return {
+        nx: sA === 'circle' ? -nxPolyToCirc : nxPolyToCirc,
+        ny: sA === 'circle' ? -nyPolyToCirc : nyPolyToCirc,
+        depth,
+        cx: cp.x,
+        cy: cp.y,
+      };
+    }
+    const parts = getBallConvexParts(polyBall);
+    if (!parts) return null;
+    let best = null;
+    for (const verts of parts) {
+      const cp = closestPointToConvexPoly(verts, circBall.x, circBall.y);
+      if (cp.dist >= circBall.radius) continue;
+      let nxPolyToCirc;
+      let nyPolyToCirc;
+      let depth;
+      if (cp.dist > 1e-6) {
+        nxPolyToCirc = (circBall.x - cp.x) / cp.dist;
+        nyPolyToCirc = (circBall.y - cp.y) / cp.dist;
+        depth = circBall.radius - cp.dist;
+      } else {
+        nxPolyToCirc = cp.nx;
+        nyPolyToCirc = cp.ny;
+        depth = circBall.radius + cp.insidePen;
+      }
+      if (!best || depth > best.depth) {
+        best = {
+          nx: sA === 'circle' ? -nxPolyToCirc : nxPolyToCirc,
+          ny: sA === 'circle' ? -nyPolyToCirc : nyPolyToCirc,
+          depth,
+          cx: cp.x,
+          cy: cp.y,
+        };
+      }
+    }
+    return best;
+  }
+
+  if (sA === 'capsule' || sB === 'capsule') {
+    const polyBall = sA === 'capsule' ? b : a;
+    const capBall = sA === 'capsule' ? a : b;
+    const parts = getBallConvexParts(polyBall);
+    if (!parts) return null;
+    const cap = getCapsuleSegment(capBall);
+    let capMinLocalX = -Infinity;
+    if (polyBall.shape === 'nepal') {
+      const ang = Number.isFinite(polyBall.angle) ? polyBall.angle : 0;
+      const ux = Math.cos(ang);
+      const uy = Math.sin(ang);
+      capMinLocalX =
+        Math.min(
+          (cap.ax - polyBall.x) * ux + (cap.ay - polyBall.y) * uy,
+          (cap.bx - polyBall.x) * ux + (cap.by - polyBall.y) * uy
+        ) - cap.capRadius;
+    }
+    let best = null;
+    for (let pi = 0; pi < parts.length; pi++) {
+      const verts = parts[pi];
+      const skipDir = polyBall.shape === 'nepal' ? getNepalPartSkipDir(polyBall, pi, capMinLocalX) : null;
+      const res = satPolyCapsule(verts, cap, skipDir);
+      if (!res) continue;
+      if (!best || res.depth > best.depth) {
+        best = sA === 'capsule'
+          ? { nx: -res.nx, ny: -res.ny, depth: res.depth, cx: res.cx, cy: res.cy }
+          : res;
+      }
+    }
+    return best;
+  }
+
+  const partsA = getBallConvexParts(a);
+  const partsB = getBallConvexParts(b);
+  if (!partsA || !partsB) return null;
+  let best = null;
+  for (let ia = 0; ia < partsA.length; ia++) {
+    const va = partsA[ia];
+    for (let ib = 0; ib < partsB.length; ib++) {
+      const vb = partsB[ib];
+      let skipDirA = null;
+      let skipDirB = null;
+      if (sA === 'nepal') {
+        const ang = Number.isFinite(a.angle) ? a.angle : 0;
+        const ux = Math.cos(ang);
+        const uy = Math.sin(ang);
+        let minLx = Infinity;
+        for (const v of vb) {
+          const lx = (v.x - a.x) * ux + (v.y - a.y) * uy;
+          if (lx < minLx) minLx = lx;
+        }
+        skipDirA = getNepalPartSkipDir(a, ia, minLx);
+      }
+      if (sB === 'nepal') {
+        const ang = Number.isFinite(b.angle) ? b.angle : 0;
+        const ux = Math.cos(ang);
+        const uy = Math.sin(ang);
+        let minLx = Infinity;
+        for (const v of va) {
+          const lx = (v.x - b.x) * ux + (v.y - b.y) * uy;
+          if (lx < minLx) minLx = lx;
+        }
+        skipDirB = getNepalPartSkipDir(b, ib, minLx);
+      }
+      const res = satPolyPoly(va, vb, skipDirA, skipDirB);
+      if (!res) continue;
+      if (!best || res.depth > best.depth) {
+        best = res;
+      }
+    }
+  }
+  return best;
+}
+
 export class ArenaSimulation {
   constructor(options = {}) {
     this.mode = options.mode || MODES.BOT;
@@ -251,6 +1319,14 @@ export class ArenaSimulation {
       lastDirX: owner === 1 ? 1 : -1,
       lastDirY: 0,
       radius,
+      _defRadius: def.radius || 50,
+      shape: def.shape || 'circle',
+      shapeDims: def.shapeDims ? { ...def.shapeDims } : null,
+      angle: 0,
+      angularVel: 0,
+      facing: owner === 1 ? 1 : -1,
+      hpRadius: def.hpRadius ?? null,
+      visualBottomOffset: def.visualBottomOffset ?? 0,
       mass: def.mass ?? 1,
       hp,
       maxHp: hp,
@@ -320,6 +1396,12 @@ export class ArenaSimulation {
       ball.vy = Math.sin(a) * ball.baseSpeed;
       ball.lastDirX = Math.cos(a);
       ball.lastDirY = Math.sin(a);
+      ball.facing = Math.cos(a) >= 0 ? 1 : -1;
+      if (ball.shape === 'vehicle') {
+        ball.angle = normalizeAngle(a);
+      } else if (ball.shape === 'capsule') {
+        ball.angle = 0;
+      }
       const handler = ABILITY_HANDLERS[ball.ballId];
       if (handler && handler.onInit) {
         this._actingBallId = ball.ballId;
@@ -341,6 +1423,76 @@ export class ArenaSimulation {
     }
     this.phase = PHASES.FIGHT;
     this.emitEvent('launch', {});
+  }
+
+  getBallExtent(ball) {
+    return getBallExtent(ball);
+  }
+
+  closestPointOnBall(ball, px, py) {
+    return closestPointOnBall(ball, px, py);
+  }
+
+  segmentDistToBall(ball, x1, y1, x2, y2) {
+    return segmentDistToBall(ball, x1, y1, x2, y2);
+  }
+
+  getBallInertia(ball) {
+    return getBallInertia(ball);
+  }
+
+  getBallConvexParts(ball) {
+    return getBallConvexParts(ball);
+  }
+
+  getCapsuleSegment(ball) {
+    return getCapsuleSegment(ball);
+  }
+
+  collideBallsManifold(a, b) {
+    return collideBallsManifold(a, b);
+  }
+
+  _guardBallFinite(ball) {
+    const b = this.bounds;
+    if (!Number.isFinite(ball.x)) ball.x = (b.left + b.right) * 0.5;
+    if (!Number.isFinite(ball.y)) ball.y = (b.top + b.bottom) * 0.5;
+    if (!Number.isFinite(ball.vx)) ball.vx = (ball.lastDirX || 1) * (ball.baseSpeed || 240);
+    if (!Number.isFinite(ball.vy)) ball.vy = (ball.lastDirY || 0) * (ball.baseSpeed || 240);
+    if (!Number.isFinite(ball.angle)) ball.angle = 0;
+    if (!Number.isFinite(ball.angularVel)) ball.angularVel = 0;
+    ball.angularVel = Math.max(-14, Math.min(14, ball.angularVel));
+  }
+
+  clampAllBallsToBounds() {
+    const b = this.bounds;
+    const wBounds = b.right - b.left;
+    const hBounds = b.bottom - b.top;
+    for (const ball of this.balls) {
+      if (ball.hp <= 0) continue;
+      if (!ball.shape || ball.shape === 'circle') {
+        const r = ball.radius;
+        const minX = b.left + r;
+        const maxX = b.right - r;
+        const minY = b.top + r;
+        const maxY = b.bottom - r;
+        ball.x = minX <= maxX ? Math.max(minX, Math.min(maxX, ball.x)) : (b.left + b.right) * 0.5;
+        ball.y = minY <= maxY ? Math.max(minY, Math.min(maxY, ball.y)) : (b.top + b.bottom) * 0.5;
+      } else {
+        const ext = this.getBallExtent(ball);
+        if (ext.maxX - ext.minX >= wBounds) {
+          ball.x = (b.left + b.right) * 0.5;
+        } else {
+          ball.x = Math.max(b.left - ext.minX, Math.min(b.right - ext.maxX, ball.x));
+        }
+        if (ext.maxY - ext.minY >= hBounds) {
+          ball.y = (b.top + b.bottom) * 0.5;
+        } else {
+          ball.y = Math.max(b.top - ext.minY, Math.min(b.bottom - ext.maxY, ball.y));
+        }
+        this._guardBallFinite(ball);
+      }
+    }
   }
 
   consumeEvents() {
@@ -720,12 +1872,14 @@ export class ArenaSimulation {
 
     // 3. Ball-to-Ball elastic collisions
     this.resolveBallCollisions();
+    this.clampAllBallsToBounds();
 
     // 4. Update & resolve Hazards
     this.updateHazards(simDt);
 
     // 5. Update & resolve Projectiles
     this.updateProjectiles(simDt);
+    this.clampAllBallsToBounds();
 
     // 6. Remove dead balls and check win condition
     this.balls = this.balls.filter((b) => b.hp > 0);
@@ -787,55 +1941,233 @@ export class ArenaSimulation {
     }
   }
 
+  _getWallContactPoint(ball, axis, dir, wallCoord) {
+    if (ball.shape === 'capsule') {
+      const cap = getCapsuleSegment(ball);
+      if (axis === 'x') {
+        const wy =
+          Math.abs(cap.ax - cap.bx) <= 2
+            ? 0.5 * (cap.ay + cap.by)
+            : dir < 0
+            ? cap.ax < cap.bx
+              ? cap.ay
+              : cap.by
+            : cap.ax > cap.bx
+            ? cap.ay
+            : cap.by;
+        return { x: wallCoord, y: wy };
+      }
+      const wx =
+        Math.abs(cap.ay - cap.by) <= 2
+          ? 0.5 * (cap.ax + cap.bx)
+          : dir < 0
+          ? cap.ay < cap.by
+            ? cap.ax
+            : cap.bx
+          : cap.ay > cap.by
+          ? cap.ax
+          : cap.bx;
+      return { x: wx, y: wallCoord };
+    }
+    const parts = getBallConvexParts(ball);
+    if (!parts || parts.length === 0) {
+      return axis === 'x' ? { x: wallCoord, y: ball.y } : { x: ball.x, y: wallCoord };
+    }
+    const verts = [];
+    for (const p of parts) {
+      for (const v of p) verts.push(v);
+    }
+    if (axis === 'x') {
+      let extX = dir < 0 ? Infinity : -Infinity;
+      for (const v of verts) {
+        if (dir < 0 ? v.x < extX : v.x > extX) extX = v.x;
+      }
+      let sumY = 0;
+      let cnt = 0;
+      for (const v of verts) {
+        if (Math.abs(v.x - extX) <= 2) {
+          sumY += v.y;
+          cnt++;
+        }
+      }
+      return { x: wallCoord, y: cnt > 0 ? sumY / cnt : ball.y };
+    }
+    let extY = dir < 0 ? Infinity : -Infinity;
+    for (const v of verts) {
+      if (dir < 0 ? v.y < extY : v.y > extY) extY = v.y;
+    }
+    let sumX = 0;
+    let cnt = 0;
+    for (const v of verts) {
+      if (Math.abs(v.y - extY) <= 2) {
+        sumX += v.x;
+        cnt++;
+      }
+    }
+    return { x: cnt > 0 ? sumX / cnt : ball.x, y: wallCoord };
+  }
+
+  _applyWallImpulse(ball, wx, wy, nx, ny) {
+    const rx = wx - ball.x;
+    const ry = wy - ball.y;
+    const wVel = Number.isFinite(ball.angularVel) ? ball.angularVel : 0;
+    const vcx = ball.vx - wVel * ry;
+    const vcy = ball.vy + wVel * rx;
+    const vn = vcx * nx + vcy * ny;
+    if (vn < 0) {
+      const invM = 1 / Math.max(0.2, ball.mass || 1);
+      const invI = 1 / getBallInertia(ball);
+      const rCrossN = rx * ny - ry * nx;
+      const denomN = invM + rCrossN * rCrossN * invI;
+      const eWall = 0.9;
+      const jN = denomN > 1e-6 ? (-(1 + eWall) * vn) / denomN : 0;
+      ball.vx += jN * invM * nx;
+      ball.vy += jN * invM * ny;
+      ball.angularVel = Math.max(-14, Math.min(14, wVel + rCrossN * jN * invI));
+
+      const tx = -ny;
+      const ty = nx;
+      const vt = vcx * tx + vcy * ty;
+      const rCrossT = rx * ty - ry * tx;
+      const denomT = invM + rCrossT * rCrossT * invI;
+      const muWall = 0.22;
+      const rawJt = denomT > 1e-6 ? -vt / denomT : 0;
+      const maxJt = muWall * Math.abs(jN);
+      const jT = Math.max(-maxJt, Math.min(maxJt, rawJt));
+      ball.vx += jT * invM * tx;
+      ball.vy += jT * invM * ty;
+      ball.angularVel = Math.max(-14, Math.min(14, ball.angularVel + rCrossT * jT * invI));
+    }
+    const postVn = ball.vx * nx + ball.vy * ny;
+    if (postVn < 45) {
+      ball.vx += (45 - postVn) * nx;
+      ball.vy += (45 - postVn) * ny;
+    }
+  }
+
   updateBallMovement(ball, dt) {
     if (ball.stunTimer > 0) {
       ball.vx = 0;
       ball.vy = 0;
+      if (ball.shape && ball.shape !== 'circle') ball.angularVel = 0;
       return;
     }
 
-    if (ball.hookSpinTimer > 0) {
-      const spinAngle = 9.2 * dt;
-      const cosA = Math.cos(spinAngle);
-      const sinA = Math.sin(spinAngle);
-      const nvx = ball.vx * cosA - ball.vy * sinA;
-      const nvy = ball.vx * sinA + ball.vy * cosA;
-      ball.vx = nvx;
-      ball.vy = nvy;
-    } else if (ball.steerRate > 0) {
-      const enemy = this.getClosestEnemy(ball);
-      if (enemy) {
-        const desired = Math.atan2(enemy.y - ball.y, enemy.x - ball.x);
-        const curSp = Math.hypot(ball.vx, ball.vy);
-        if (curSp > 5) {
-          let curA = Math.atan2(ball.vy, ball.vx);
-          let diff = desired - curA;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          curA += Math.max(-ball.steerRate * dt, Math.min(ball.steerRate * dt, diff));
-          ball.vx = Math.cos(curA) * curSp;
-          ball.vy = Math.sin(curA) * curSp;
+    const isVehicle = ball.shape === 'vehicle';
+    const isCustomShape = Boolean(ball.shape && ball.shape !== 'circle');
+
+    if (isVehicle) {
+      if (ball.hookSpinTimer > 0) {
+        const spinAngle = 9.2 * dt;
+        const cosA = Math.cos(spinAngle);
+        const sinA = Math.sin(spinAngle);
+        const nvx = ball.vx * cosA - ball.vy * sinA;
+        const nvy = ball.vx * sinA + ball.vy * cosA;
+        ball.vx = nvx;
+        ball.vy = nvy;
+        ball.angle = normalizeAngle((ball.angle || 0) + spinAngle);
+      } else {
+        const enemy = this.getClosestEnemy(ball);
+        const curVelSp = Math.hypot(ball.vx, ball.vy);
+        const desiredAngle = Number.isFinite(ball.state?.desiredAngle)
+          ? ball.state.desiredAngle
+          : enemy
+          ? Math.atan2(enemy.y - ball.y, enemy.x - ball.x)
+          : curVelSp > 5
+          ? Math.atan2(ball.vy, ball.vx)
+          : ball.angle || 0;
+        const turnRate = ball.state?.turnRate ?? (ball.steerRate > 0 ? ball.steerRate : 3.4);
+        const diff = normalizeAngle(desiredAngle - (ball.angle || 0));
+        ball.angle = normalizeAngle((ball.angle || 0) + Math.max(-turnRate * dt, Math.min(turnRate * dt, diff)));
+        ball.angularVel = (ball.angularVel || 0) * Math.exp(-8 * dt);
+        ball.angle = normalizeAngle(ball.angle + ball.angularVel * dt);
+        const cosH = Math.cos(ball.angle);
+        if (Math.abs(cosH) > 0.12) ball.facing = cosH >= 0 ? 1 : -1;
+
+        const hx = Math.cos(ball.angle);
+        const hy = Math.sin(ball.angle);
+        const rx = -hy;
+        const ry = hx;
+        let vForward = ball.vx * hx + ball.vy * hy;
+        let vLateral = ball.vx * rx + ball.vy * ry;
+
+        const speedBoost = (this.suddenDeathActive ? 1.15 : 1) * (ball.dashTimer > 0 ? 1.85 : 1);
+        const slowFactor = ball.slowTimer > 0 ? 0.65 : 1;
+        const baseCap = Math.max(MAX_BALL_SPEED, ball.customSpeedCap || 0);
+        const capSpeed = ball.dashTimer > 0 ? baseCap * 1.15 : baseCap;
+        const targetSpeed = Math.min(capSpeed, ball.baseSpeed * speedBoost * slowFactor);
+
+        const accel = ball.dashTimer > 0 ? 9.0 : (ball.state?.engineAccel ?? 4.6);
+        vForward += (targetSpeed - vForward) * Math.min(1, dt * accel);
+        const grip = ball.state?.lateralGrip ?? 5.2;
+        vLateral *= Math.exp(-grip * dt);
+
+        const spdBeforeCap = Math.hypot(vForward, vLateral);
+        if (!ball.state) ball.state = {};
+        ball.state.drift = Number(Math.min(1, (Math.abs(vLateral) / Math.max(80, spdBeforeCap)) * 1.8).toFixed(3));
+        ball.state.forwardSpeed = Math.max(0, vForward);
+
+        ball.vx = hx * vForward + rx * vLateral;
+        ball.vy = hy * vForward + ry * vLateral;
+        const spd = Math.hypot(ball.vx, ball.vy);
+        if (spd > capSpeed && spd > 1e-6) {
+          ball.vx = (ball.vx / spd) * capSpeed;
+          ball.vy = (ball.vy / spd) * capSpeed;
+        }
+        if (spd > 5) {
+          ball.lastDirX = ball.vx / spd;
+          ball.lastDirY = ball.vy / spd;
         }
       }
-    }
-
-    const speedBoost = (this.suddenDeathActive ? 1.15 : 1) * (ball.dashTimer > 0 ? 1.85 : 1);
-    const slowFactor = ball.slowTimer > 0 ? 0.65 : 1;
-    const baseCap = Math.max(MAX_BALL_SPEED, ball.customSpeedCap || 0);
-    const capSpeed = ball.dashTimer > 0 ? baseCap * 1.15 : baseCap;
-    const targetSpeed = Math.min(capSpeed, ball.baseSpeed * speedBoost * slowFactor);
-
-    let speed = Math.hypot(ball.vx, ball.vy);
-    if (speed < 10) {
-      ball.vx = ball.lastDirX * targetSpeed;
-      ball.vy = ball.lastDirY * targetSpeed;
-      speed = targetSpeed;
     } else {
-      ball.lastDirX = ball.vx / speed;
-      ball.lastDirY = ball.vy / speed;
-      const nextSpeed = speed + (targetSpeed - speed) * Math.min(1, dt * (ball.dashTimer > 0 ? 8 : 3.5));
-      ball.vx = ball.lastDirX * nextSpeed;
-      ball.vy = ball.lastDirY * nextSpeed;
+      if (ball.hookSpinTimer > 0) {
+        const spinAngle = 9.2 * dt;
+        const cosA = Math.cos(spinAngle);
+        const sinA = Math.sin(spinAngle);
+        const nvx = ball.vx * cosA - ball.vy * sinA;
+        const nvy = ball.vx * sinA + ball.vy * cosA;
+        ball.vx = nvx;
+        ball.vy = nvy;
+      } else if (ball.steerRate > 0) {
+        const enemy = this.getClosestEnemy(ball);
+        if (enemy) {
+          const desired = Math.atan2(enemy.y - ball.y, enemy.x - ball.x);
+          const curSp = Math.hypot(ball.vx, ball.vy);
+          if (curSp > 5) {
+            let curA = Math.atan2(ball.vy, ball.vx);
+            let diff = desired - curA;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            curA += Math.max(-ball.steerRate * dt, Math.min(ball.steerRate * dt, diff));
+            ball.vx = Math.cos(curA) * curSp;
+            ball.vy = Math.sin(curA) * curSp;
+          }
+        }
+      }
+
+      const speedBoost = (this.suddenDeathActive ? 1.15 : 1) * (ball.dashTimer > 0 ? 1.85 : 1);
+      const slowFactor = ball.slowTimer > 0 ? 0.65 : 1;
+      const baseCap = Math.max(MAX_BALL_SPEED, ball.customSpeedCap || 0);
+      const capSpeed = ball.dashTimer > 0 ? baseCap * 1.15 : baseCap;
+      const targetSpeed = Math.min(capSpeed, ball.baseSpeed * speedBoost * slowFactor);
+
+      let speed = Math.hypot(ball.vx, ball.vy);
+      if (speed < 10) {
+        ball.vx = ball.lastDirX * targetSpeed;
+        ball.vy = ball.lastDirY * targetSpeed;
+        speed = targetSpeed;
+      } else {
+        ball.lastDirX = ball.vx / speed;
+        ball.lastDirY = ball.vy / speed;
+        const nextSpeed = speed + (targetSpeed - speed) * Math.min(1, dt * (ball.dashTimer > 0 ? 8 : 3.5));
+        ball.vx = ball.lastDirX * nextSpeed;
+        ball.vy = ball.lastDirY * nextSpeed;
+      }
+
+      if (isCustomShape) {
+        ball.angle = normalizeAngle((ball.angle || 0) + (ball.angularVel || 0) * dt);
+        ball.angularVel = (ball.angularVel || 0) * Math.exp(-(ball.state?.angDamp ?? 0.35) * dt);
+      }
     }
 
     ball.x += ball.vx * dt;
@@ -877,27 +2209,82 @@ export class ArenaSimulation {
 
     // Wall collisions against current arena bounds
     const b = this.bounds;
-    const r = ball.radius;
     let wallHit = null;
 
-    if (ball.x - r < b.left) {
-      ball.x = b.left + r;
-      ball.vx = Math.abs(ball.vx);
-      wallHit = { x: b.left, y: ball.y, nx: 1, ny: 0 };
-    } else if (ball.x + r > b.right) {
-      ball.x = b.right - r;
-      ball.vx = -Math.abs(ball.vx);
-      wallHit = { x: b.right, y: ball.y, nx: -1, ny: 0 };
-    }
+    if (!isCustomShape) {
+      const r = ball.radius;
+      if (ball.x - r < b.left) {
+        ball.x = b.left + r;
+        ball.vx = Math.abs(ball.vx);
+        wallHit = { x: b.left, y: ball.y, nx: 1, ny: 0 };
+      } else if (ball.x + r > b.right) {
+        ball.x = b.right - r;
+        ball.vx = -Math.abs(ball.vx);
+        wallHit = { x: b.right, y: ball.y, nx: -1, ny: 0 };
+      }
 
-    if (ball.y - r < b.top) {
-      ball.y = b.top + r;
-      ball.vy = Math.abs(ball.vy);
-      wallHit = wallHit || { x: ball.x, y: b.top, nx: 0, ny: 1 };
-    } else if (ball.y + r > b.bottom) {
-      ball.y = b.bottom - r;
-      ball.vy = -Math.abs(ball.vy);
-      wallHit = wallHit || { x: ball.x, y: b.bottom, nx: 0, ny: -1 };
+      if (ball.y - r < b.top) {
+        ball.y = b.top + r;
+        ball.vy = Math.abs(ball.vy);
+        wallHit = wallHit || { x: ball.x, y: b.top, nx: 0, ny: 1 };
+      } else if (ball.y + r > b.bottom) {
+        ball.y = b.bottom - r;
+        ball.vy = -Math.abs(ball.vy);
+        wallHit = wallHit || { x: ball.x, y: b.bottom, nx: 0, ny: -1 };
+      }
+    } else {
+      const ext = this.getBallExtent(ball);
+      const wBounds = b.right - b.left;
+      const hBounds = b.bottom - b.top;
+
+      if (ext.maxX - ext.minX >= wBounds) {
+        ball.x = (b.left + b.right) * 0.5;
+      } else if (ball.x + ext.minX < b.left) {
+        ball.x = b.left - ext.minX;
+        const cp = this._getWallContactPoint(ball, 'x', -1, b.left);
+        this._applyWallImpulse(ball, cp.x, cp.y, 1, 0);
+        wallHit = { x: cp.x, y: cp.y, nx: 1, ny: 0 };
+      } else if (ball.x + ext.maxX > b.right) {
+        ball.x = b.right - ext.maxX;
+        const cp = this._getWallContactPoint(ball, 'x', 1, b.right);
+        this._applyWallImpulse(ball, cp.x, cp.y, -1, 0);
+        wallHit = { x: cp.x, y: cp.y, nx: -1, ny: 0 };
+      }
+
+      if (ext.maxY - ext.minY >= hBounds) {
+        ball.y = (b.top + b.bottom) * 0.5;
+      } else if (ball.y + ext.minY < b.top) {
+        ball.y = b.top - ext.minY;
+        const cp = this._getWallContactPoint(ball, 'y', -1, b.top);
+        this._applyWallImpulse(ball, cp.x, cp.y, 0, 1);
+        wallHit = wallHit || { x: cp.x, y: cp.y, nx: 0, ny: 1 };
+      } else if (ball.y + ext.maxY > b.bottom) {
+        ball.y = b.bottom - ext.maxY;
+        const cp = this._getWallContactPoint(ball, 'y', 1, b.bottom);
+        this._applyWallImpulse(ball, cp.x, cp.y, 0, -1);
+        wallHit = wallHit || { x: cp.x, y: cp.y, nx: 0, ny: -1 };
+      }
+
+      if (isVehicle && wallHit) {
+        const vFwd = ball.vx * Math.cos(ball.angle) + ball.vy * Math.sin(ball.angle);
+        if (vFwd < 0) {
+          ball.angle = normalizeAngle(Math.atan2(ball.vy, ball.vx));
+          const cosH = Math.cos(ball.angle);
+          if (Math.abs(cosH) > 0.12) ball.facing = cosH >= 0 ? 1 : -1;
+          const postExt = this.getBallExtent(ball);
+          if (postExt.maxX - postExt.minX >= wBounds) {
+            ball.x = (b.left + b.right) * 0.5;
+          } else {
+            ball.x = Math.max(b.left - postExt.minX, Math.min(b.right - postExt.maxX, ball.x));
+          }
+          if (postExt.maxY - postExt.minY >= hBounds) {
+            ball.y = (b.top + b.bottom) * 0.5;
+          } else {
+            ball.y = Math.max(b.top - postExt.minY, Math.min(b.bottom - postExt.maxY, ball.y));
+          }
+        }
+      }
+      this._guardBallFinite(ball);
     }
 
     if (wallHit) {
@@ -947,54 +2334,154 @@ export class ArenaSimulation {
           continue;
         }
 
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const minDist = a.radius + b.radius;
-        const distSq = dx * dx + dy * dy;
-        if (distSq >= minDist * minDist) continue;
+        const aIsCircle = !a.shape || a.shape === 'circle';
+        const bIsCircle = !b.shape || b.shape === 'circle';
+        let nx;
+        let ny;
+        let cx;
+        let cy;
+        let impactRelSpeed;
+        let impactFwdA;
+        let impactFwdB;
 
-        const dist = Math.sqrt(distSq) || 0.001;
-        const nx = dx / dist;
-        const ny = dy / dist;
-        const overlap = minDist - dist;
+        if (aIsCircle && bIsCircle) {
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const minDist = a.radius + b.radius;
+          const distSq = dx * dx + dy * dy;
+          if (distSq >= minDist * minDist) continue;
 
-        const invA = 1 / Math.max(0.2, a.mass || 1);
-        const invB = 1 / Math.max(0.2, b.mass || 1);
-        const invSum = invA + invB;
-        const wA = invA / invSum;
-        const wB = invB / invSum;
+          const dist = Math.sqrt(distSq) || 0.001;
+          nx = dx / dist;
+          ny = dy / dist;
+          const overlap = minDist - dist;
+          cx = a.x + nx * (a.radius - overlap * 0.5);
+          cy = a.y + ny * (a.radius - overlap * 0.5);
 
-        a.x -= nx * (overlap * wA + 0.5);
-        a.y -= ny * (overlap * wA + 0.5);
-        b.x += nx * (overlap * wB + 0.5);
-        b.y += ny * (overlap * wB + 0.5);
+          const invA = 1 / Math.max(0.2, a.mass || 1);
+          const invB = 1 / Math.max(0.2, b.mass || 1);
+          const invSum = invA + invB;
+          const wA = invA / invSum;
+          const wB = invB / invSum;
 
-        const rvx = b.vx - a.vx;
-        const rvy = b.vy - a.vy;
-        const velAlongNormal = rvx * nx + rvy * ny;
-        if (velAlongNormal < 0) {
-          const impBoost = Math.max(
-            getRelicCollisionImpulseMult(this.getRelicsForOwner(a.owner)),
-            getRelicCollisionImpulseMult(this.getRelicsForOwner(b.owner))
-          );
-          const jImp = (-(2 * velAlongNormal) / invSum) * impBoost;
-          a.vx -= jImp * invA * nx;
-          a.vy -= jImp * invA * ny;
-          b.vx += jImp * invB * nx;
-          b.vy += jImp * invB * ny;
+          a.x -= nx * (overlap * wA + 0.5);
+          a.y -= ny * (overlap * wA + 0.5);
+          b.x += nx * (overlap * wB + 0.5);
+          b.y += ny * (overlap * wB + 0.5);
+
+          const rvx = b.vx - a.vx;
+          const rvy = b.vy - a.vy;
+          impactRelSpeed = Math.hypot(rvx, rvy);
+          impactFwdA = Math.max(0, a.vx * Math.cos(a.angle || 0) + a.vy * Math.sin(a.angle || 0));
+          impactFwdB = Math.max(0, b.vx * Math.cos(b.angle || 0) + b.vy * Math.sin(b.angle || 0));
+          const velAlongNormal = rvx * nx + rvy * ny;
+          if (velAlongNormal < 0) {
+            const impBoost = Math.max(
+              getRelicCollisionImpulseMult(this.getRelicsForOwner(a.owner)),
+              getRelicCollisionImpulseMult(this.getRelicsForOwner(b.owner))
+            );
+            const jImp = (-(2 * velAlongNormal) / invSum) * impBoost;
+            a.vx -= jImp * invA * nx;
+            a.vy -= jImp * invA * ny;
+            b.vx += jImp * invB * nx;
+            b.vy += jImp * invB * ny;
+          } else {
+            a.vx -= nx * 40 * wA * 2;
+            a.vy -= ny * 40 * wA * 2;
+            b.vx += nx * 40 * wB * 2;
+            b.vy += ny * 40 * wB * 2;
+          }
         } else {
-          a.vx -= nx * 40 * wA * 2;
-          a.vy -= ny * 40 * wA * 2;
-          b.vx += nx * 40 * wB * 2;
-          b.vy += ny * 40 * wB * 2;
+          const manifold = this.collideBallsManifold(a, b);
+          if (!manifold) continue;
+
+          nx = manifold.nx;
+          ny = manifold.ny;
+          cx = manifold.cx;
+          cy = manifold.cy;
+          const depth = manifold.depth;
+
+          const invA = 1 / Math.max(0.2, a.mass || 1);
+          const invB = 1 / Math.max(0.2, b.mass || 1);
+          const invSum = invA + invB;
+          const wA = invA / invSum;
+          const wB = invB / invSum;
+
+          a.x -= nx * (depth * wA + 0.5);
+          a.y -= ny * (depth * wA + 0.5);
+          b.x += nx * (depth * wB + 0.5);
+          b.y += ny * (depth * wB + 0.5);
+
+          const invIA = !aIsCircle ? 1 / getBallInertia(a) : 0;
+          const invIB = !bIsCircle ? 1 / getBallInertia(b) : 0;
+          const rAx = cx - a.x;
+          const rAy = cy - a.y;
+          const rBx = cx - b.x;
+          const rBy = cy - b.y;
+          const wVelA = Number.isFinite(a.angularVel) ? a.angularVel : 0;
+          const wVelB = Number.isFinite(b.angularVel) ? b.angularVel : 0;
+
+          const vAx = a.vx - wVelA * rAy;
+          const vAy = a.vy + wVelA * rAx;
+          const vBx = b.vx - wVelB * rBy;
+          const vBy = b.vy + wVelB * rBx;
+          const rvx = vBx - vAx;
+          const rvy = vBy - vAy;
+          impactRelSpeed = Math.hypot(rvx, rvy);
+          impactFwdA = Math.max(0, a.vx * Math.cos(a.angle || 0) + a.vy * Math.sin(a.angle || 0));
+          impactFwdB = Math.max(0, b.vx * Math.cos(b.angle || 0) + b.vy * Math.sin(b.angle || 0));
+
+          const velAlongNormal = rvx * nx + rvy * ny;
+          if (velAlongNormal < 0) {
+            const impBoost = Math.max(
+              getRelicCollisionImpulseMult(this.getRelicsForOwner(a.owner)),
+              getRelicCollisionImpulseMult(this.getRelicsForOwner(b.owner))
+            );
+            const rACrossN = rAx * ny - rAy * nx;
+            const rBCrossN = rBx * ny - rBy * nx;
+            const denomN = invSum + rACrossN * rACrossN * invIA + rBCrossN * rBCrossN * invIB;
+            const jN = denomN > 1e-6 ? (-(2 * velAlongNormal) / denomN) * impBoost : 0;
+
+            a.vx -= jN * invA * nx;
+            a.vy -= jN * invA * ny;
+            b.vx += jN * invB * nx;
+            b.vy += jN * invB * ny;
+            if (invIA > 0) a.angularVel = Math.max(-14, Math.min(14, wVelA - rACrossN * jN * invIA));
+            if (invIB > 0) b.angularVel = Math.max(-14, Math.min(14, wVelB + rBCrossN * jN * invIB));
+
+            const tx = -ny;
+            const ty = nx;
+            const vt = rvx * tx + rvy * ty;
+            const rACrossT = rAx * ty - rAy * tx;
+            const rBCrossT = rBx * ty - rBy * tx;
+            const denomT = invSum + rACrossT * rACrossT * invIA + rBCrossT * rBCrossT * invIB;
+            const mu = 0.28;
+            const rawJt = denomT > 1e-6 ? -vt / denomT : 0;
+            const maxJt = mu * Math.abs(jN);
+            const jT = Math.max(-maxJt, Math.min(maxJt, rawJt));
+            a.vx -= jT * invA * tx;
+            a.vy -= jT * invA * ty;
+            b.vx += jT * invB * tx;
+            b.vy += jT * invB * ty;
+            if (invIA > 0) a.angularVel = Math.max(-14, Math.min(14, a.angularVel - rACrossT * jT * invIA));
+            if (invIB > 0) b.angularVel = Math.max(-14, Math.min(14, b.angularVel + rBCrossT * jT * invIB));
+          } else {
+            a.vx -= nx * 40 * wA * 2;
+            a.vy -= ny * 40 * wA * 2;
+            b.vx += nx * 40 * wB * 2;
+            b.vy += ny * 40 * wB * 2;
+          }
+
+          if (!aIsCircle) this._guardBallFinite(a);
+          if (!bIsCircle) this._guardBallFinite(b);
         }
 
         if (a.owner !== b.owner && !a.contactCooldowns[b.id]) {
           a.contactCooldowns[b.id] = CONTACT_COOLDOWN_SEC;
           b.contactCooldowns[a.id] = CONTACT_COOLDOWN_SEC;
 
-          const midX = (a.x + b.x) * 0.5;
-          const midY = (a.y + b.y) * 0.5;
+          const midX = aIsCircle && bIsCircle ? (a.x + b.x) * 0.5 : cx;
+          const midY = aIsCircle && bIsCircle ? (a.y + b.y) * 0.5 : cy;
           this.addParticleBurst(midX, midY, '#fef08a', 6);
           this.emitEvent('clash', {});
 
@@ -1003,13 +2490,32 @@ export class ArenaSimulation {
           if (dmgToB > 0) this.dealDamage(b, dmgToB, a.owner, 'contact', a.ballId);
           if (dmgToA > 0) this.dealDamage(a, dmgToA, b.owner, 'contact', b.ballId);
 
+          const contactInfoA = {
+            x: cx,
+            y: cy,
+            nx,
+            ny,
+            relativeSpeed: impactRelSpeed,
+            leverArm: Math.hypot(cx - a.x, cy - a.y),
+            forwardSpeed: impactFwdA,
+          };
+          const contactInfoB = {
+            x: cx,
+            y: cy,
+            nx: -nx,
+            ny: -ny,
+            relativeSpeed: impactRelSpeed,
+            leverArm: Math.hypot(cx - b.x, cy - b.y),
+            forwardSpeed: impactFwdB,
+          };
+
           const hA = ABILITY_HANDLERS[a.ballId];
           const hB = ABILITY_HANDLERS[b.ballId];
           if (a.hp > 0 && b.hp > 0 && hA && hA.onBallHit) {
             this._actingBallId = a.ballId;
             this._actingEntityId = a.id;
             try {
-              hA.onBallHit(this, a, b);
+              hA.onBallHit(this, a, b, contactInfoA);
             } finally {
               this._actingBallId = null;
               this._actingEntityId = null;
@@ -1019,7 +2525,7 @@ export class ArenaSimulation {
             this._actingBallId = b.ballId;
             this._actingEntityId = b.id;
             try {
-              hB.onBallHit(this, b, a);
+              hB.onBallHit(this, b, a, contactInfoB);
             } finally {
               this._actingBallId = null;
               this._actingEntityId = null;
@@ -1071,8 +2577,7 @@ export class ArenaSimulation {
 
           for (const enemy of this.getEnemyBalls(h.owner)) {
             if (enemy.phaseTimer > 0 || h.hitCooldowns[enemy.id]) continue;
-            const dist = Math.hypot(enemy.x - h.x, enemy.y - h.y);
-            if (dist <= enemy.radius + h.radius) {
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
               h.hitCooldowns[enemy.id] = 0.38;
               this.dealDamage(enemy, h.dmg, h.owner, 'helper');
             }
@@ -1080,7 +2585,7 @@ export class ArenaSimulation {
         } else if (h.kind === 'shadow_decoy') {
           for (const enemy of this.getEnemyBalls(h.owner)) {
             if (enemy.phaseTimer > 0 || h.hitCooldowns[enemy.id]) continue;
-            if (Math.hypot(enemy.x - h.x, enemy.y - h.y) <= enemy.radius + h.radius) {
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
               h.hitCooldowns[enemy.id] = 0.45;
               this.dealDamage(enemy, h.dmg, h.owner, 'ninja');
               this.addParticleBurst(h.x, h.y, '#94a3b8', 6);
@@ -1146,14 +2651,15 @@ export class ArenaSimulation {
               else if (minD === dT) parent.vy -= pull;
               else parent.vy += pull;
 
+              const ext = this.getBallExtent(target);
               const rawX = h.x + Math.cos(h.orbitAngle) * (target.radius * 0.55);
               const rawY = h.y + Math.sin(h.orbitAngle) * (target.radius * 0.55);
-              const minX = b.left + target.radius;
-              const maxX = b.right - target.radius;
-              const minY = b.top + target.radius;
-              const maxY = b.bottom - target.radius;
-              const clampedX = Math.max(minX, Math.min(maxX, rawX));
-              const clampedY = Math.max(minY, Math.min(maxY, rawY));
+              const minX = b.left - ext.minX;
+              const maxX = b.right - ext.maxX;
+              const minY = b.top - ext.minY;
+              const maxY = b.bottom - ext.maxY;
+              const clampedX = minX <= maxX ? Math.max(minX, Math.min(maxX, rawX)) : (b.left + b.right) * 0.5;
+              const clampedY = minY <= maxY ? Math.max(minY, Math.min(maxY, rawY)) : (b.top + b.bottom) * 0.5;
               const hitWall =
                 rawX <= minX + 1 || rawX >= maxX - 1 || rawY <= minY + 1 || rawY >= maxY - 1;
 
@@ -1177,8 +2683,8 @@ export class ArenaSimulation {
             const sy = parent.y + Math.sin(h.orbitAngle) * (h.orbitRadius * 0.68);
             for (const enemy of this.getEnemyBalls(h.owner)) {
               if (enemy.phaseTimer > 0) continue;
-              const hitTip = Math.hypot(enemy.x - h.x, enemy.y - h.y) <= enemy.radius + h.hitRadius;
-              const hitShaft = Math.hypot(enemy.x - sx, enemy.y - sy) <= enemy.radius + h.hitRadius * 0.65;
+              const hitTip = this.closestPointOnBall(enemy, h.x, h.y).dist <= h.hitRadius;
+              const hitShaft = this.closestPointOnBall(enemy, sx, sy).dist <= h.hitRadius * 0.65;
               if (hitTip || hitShaft) {
                 const missingFrac = Math.max(0, Math.min(1, 1 - parent.hp / Math.max(1, parent.maxHp)));
                 h.hookedId = enemy.id;
@@ -1202,7 +2708,8 @@ export class ArenaSimulation {
           if (h.alignVelocity && parent) {
             const sp = Math.hypot(parent.vx, parent.vy);
             if (sp > 5) h.orbitAngle = Math.atan2(parent.vy, parent.vx);
-            h.orbitRadius = parent.radius + (h.protrusion || 16);
+            const pExtR = parent.shape && parent.shape !== 'circle' ? this.getBallExtent(parent).maxRadius : parent.radius;
+            h.orbitRadius = pExtR + (h.protrusion || 16);
           } else {
             h.orbitAngle += h.angularSpeed * dt;
           }
@@ -1222,11 +2729,8 @@ export class ArenaSimulation {
 
           for (const enemy of this.getEnemyBalls(h.owner)) {
             if (enemy.phaseTimer > 0 || h.hitCooldowns[enemy.id]) continue;
-            const dx = enemy.x - h.x;
-            const dy = enemy.y - h.y;
-            const distTip = Math.hypot(dx, dy);
-            const hitTip = distTip <= enemy.radius + h.hitRadius;
-            const hitShaft = hasShaft && Math.hypot(enemy.x - sx, enemy.y - sy) <= enemy.radius + h.hitRadius * 0.68;
+            const hitTip = this.closestPointOnBall(enemy, h.x, h.y).dist <= h.hitRadius;
+            const hitShaft = hasShaft && this.closestPointOnBall(enemy, sx, sy).dist <= h.hitRadius * 0.68;
             if (hitTip || hitShaft) {
               h.hitCooldowns[enemy.id] = h.hitCd || 0.38;
               let hitDmg = h.dmg;
@@ -1321,7 +2825,7 @@ export class ArenaSimulation {
         if (h.armDelay > 0) h.armDelay = Math.max(0, h.armDelay - dt);
         if (h.armDelay <= 0) {
           for (const enemy of this.getEnemyBalls(h.owner)) {
-            if (Math.hypot(enemy.x - h.x, enemy.y - h.y) <= enemy.radius + h.radius + 6) {
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius + 6) {
               h.fuse = 0;
               break;
             }
@@ -1333,7 +2837,7 @@ export class ArenaSimulation {
             const dx = enemy.x - h.x;
             const dy = enemy.y - h.y;
             const dist = Math.hypot(dx, dy);
-            if (dist <= h.blastRadius + enemy.radius) {
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.blastRadius) {
               this.dealDamage(enemy, h.dmg, h.owner, 'bomb');
               if (h.knockback && dist > 0.01) {
                 enemy.vx += (dx / dist) * h.knockback;
@@ -1450,8 +2954,7 @@ export class ArenaSimulation {
         let broken = false;
         for (const enemy of this.getEnemyBalls(h.owner)) {
           if (enemy.phaseTimer > 0) continue;
-          const dSq = pointToSegmentDistSq(enemy.x, enemy.y, h.x1, h.y1, h.x2, h.y2);
-          if (dSq <= (enemy.radius + 5) ** 2) {
+          if (this.segmentDistToBall(enemy, h.x1, h.y1, h.x2, h.y2) <= 5) {
             this.dealDamage(enemy, h.dmg, h.owner, 'web');
             if (h.slowDuration) {
               enemy.slowTimer = Math.max(enemy.slowTimer, h.slowDuration);
@@ -1482,8 +2985,7 @@ export class ArenaSimulation {
         }
         for (const enemy of this.getEnemyBalls(h.owner)) {
           if (enemy.phaseTimer > 0 || h.tickTimers[enemy.id]) continue;
-          const dSq = pointToSegmentDistSq(enemy.x, enemy.y, h.x1, h.y1, h.x2, h.y2);
-          if (dSq <= (enemy.radius + 5) ** 2) {
+          if (this.segmentDistToBall(enemy, h.x1, h.y1, h.x2, h.y2) <= 5) {
             h.tickTimers[enemy.id] = h.tickRate;
             this.dealDamage(enemy, h.dmg, h.owner, 'laser');
           }
@@ -1494,8 +2996,7 @@ export class ArenaSimulation {
       if (h.kind === 'plasma_blast') {
         for (const enemy of this.getEnemyBalls(h.owner)) {
           if (enemy.phaseTimer > 0 || h.hitIds[enemy.id]) continue;
-          const dSq = pointToSegmentDistSq(enemy.x, enemy.y, h.x1, h.y1, h.x2, h.y2);
-          if (dSq <= (enemy.radius + 14) ** 2) {
+          if (this.segmentDistToBall(enemy, h.x1, h.y1, h.x2, h.y2) <= 14) {
             h.hitIds[enemy.id] = true;
             this.dealDamage(enemy, h.dmg, h.owner, 'beam');
           }
@@ -1532,9 +3033,10 @@ export class ArenaSimulation {
           const dx = enemy.x - h.x;
           const dy = enemy.y - h.y;
           const dist = Math.hypot(dx, dy);
+          const cpDist = this.closestPointOnBall(enemy, h.x, h.y).dist;
 
           // Continuous physics forces (gravity pull, repulsor push, tornado swirl, anchor leash)
-          if (dist > 0.01 && dist <= fieldRange + enemy.radius) {
+          if (dist > 0.01 && cpDist <= fieldRange) {
             const nx = dx / dist;
             const ny = dy / dist;
             if (h.pullForce) {
@@ -1560,7 +3062,7 @@ export class ArenaSimulation {
             }
           }
 
-          if (dist <= enemy.radius + h.radius * 0.88) {
+          if (cpDist <= h.radius * 0.88) {
             if (h.trapRoot) {
               this.dealDamage(enemy, h.dmg, h.owner, 'mimic');
               enemy.stunTimer = Math.max(enemy.stunTimer, h.trapRoot);
@@ -1628,9 +3130,18 @@ export class ArenaSimulation {
         if (twin) {
           for (const ball of this.balls) {
             if (ball.hp <= 0 || ball.teleportCd > 0 || ball.phaseTimer > 0) continue;
-            if (Math.hypot(ball.x - h.x, ball.y - h.y) <= h.radius + ball.radius * 0.45) {
-              ball.x = Math.max(b.left + ball.radius, Math.min(b.right - ball.radius, twin.x));
-              ball.y = Math.max(b.top + ball.radius, Math.min(b.bottom - ball.radius, twin.y));
+            const hitPortal =
+              !ball.shape || ball.shape === 'circle'
+                ? Math.hypot(ball.x - h.x, ball.y - h.y) <= h.radius + ball.radius * 0.45
+                : this.closestPointOnBall(ball, h.x, h.y).dist <= h.radius * 0.65;
+            if (hitPortal) {
+              const ext = this.getBallExtent(ball);
+              const minX = b.left - ext.minX;
+              const maxX = b.right - ext.maxX;
+              const minY = b.top - ext.minY;
+              const maxY = b.bottom - ext.maxY;
+              ball.x = minX <= maxX ? Math.max(minX, Math.min(maxX, twin.x)) : (b.left + b.right) * 0.5;
+              ball.y = minY <= maxY ? Math.max(minY, Math.min(maxY, twin.y)) : (b.top + b.bottom) * 0.5;
               ball.teleportCd = 0.9;
               if (ball.owner !== h.owner && h.dmg > 0) {
                 this.dealDamage(ball, h.dmg, h.owner, 'portal');
@@ -1655,23 +3166,59 @@ export class ArenaSimulation {
         if (h.hitCooldown > 0) h.hitCooldown = Math.max(0, h.hitCooldown - dt);
         for (const ball of this.balls) {
           if (ball.hp <= 0 || ball.phaseTimer > 0) continue;
-          const dx = ball.x - h.x;
-          const dy = ball.y - h.y;
-          const dist = Math.hypot(dx, dy);
-          const minD = h.radius + ball.radius;
-          if (dist < minD && dist > 0.001) {
-            const nx = dx / dist;
-            const ny = dy / dist;
-            ball.x = h.x + nx * minD;
-            ball.y = h.y + ny * minD;
-            const sp = Math.min(MAX_BALL_SPEED, Math.max(360, Math.hypot(ball.vx, ball.vy) * 1.24));
-            ball.vx = nx * sp;
-            ball.vy = ny * sp;
-            if (h.hitCooldown <= 0) {
-              h.hitCooldown = 0.22;
-              this.addParticleBurst(h.x, h.y, '#f472b6', 6);
-              if (ball.owner !== h.owner) {
-                this.dealDamage(ball, h.dmg, h.owner, 'bumper');
+          if (!ball.shape || ball.shape === 'circle') {
+            const dx = ball.x - h.x;
+            const dy = ball.y - h.y;
+            const dist = Math.hypot(dx, dy);
+            const minD = h.radius + ball.radius;
+            if (dist < minD && dist > 0.001) {
+              const nx = dx / dist;
+              const ny = dy / dist;
+              const minX = b.left + ball.radius;
+              const maxX = b.right - ball.radius;
+              const minY = b.top + ball.radius;
+              const maxY = b.bottom - ball.radius;
+              ball.x = minX <= maxX ? Math.max(minX, Math.min(maxX, h.x + nx * minD)) : (b.left + b.right) * 0.5;
+              ball.y = minY <= maxY ? Math.max(minY, Math.min(maxY, h.y + ny * minD)) : (b.top + b.bottom) * 0.5;
+              const sp = Math.min(MAX_BALL_SPEED, Math.max(360, Math.hypot(ball.vx, ball.vy) * 1.24));
+              ball.vx = nx * sp;
+              ball.vy = ny * sp;
+              if (h.hitCooldown <= 0) {
+                h.hitCooldown = 0.22;
+                this.addParticleBurst(h.x, h.y, '#f472b6', 6);
+                if (ball.owner !== h.owner) {
+                  this.dealDamage(ball, h.dmg, h.owner, 'bumper');
+                }
+              }
+            }
+          } else {
+            const cp = this.closestPointOnBall(ball, h.x, h.y);
+            if (cp.dist < h.radius) {
+              const pen = h.radius - cp.dist;
+              let bx = cp.dist > 1e-6 ? cp.x - h.x : ball.x - h.x;
+              let by = cp.dist > 1e-6 ? cp.y - h.y : ball.y - h.y;
+              let bd = Math.hypot(bx, by);
+              if (bd <= 1e-6) { bx = 1; by = 0; bd = 1; }
+              const nx = bx / bd;
+              const ny = by / bd;
+              ball.x += nx * pen;
+              ball.y += ny * pen;
+              const ext = this.getBallExtent(ball);
+              const minX = b.left - ext.minX;
+              const maxX = b.right - ext.maxX;
+              const minY = b.top - ext.minY;
+              const maxY = b.bottom - ext.maxY;
+              ball.x = minX <= maxX ? Math.max(minX, Math.min(maxX, ball.x)) : (b.left + b.right) * 0.5;
+              ball.y = minY <= maxY ? Math.max(minY, Math.min(maxY, ball.y)) : (b.top + b.bottom) * 0.5;
+              const sp = Math.min(MAX_BALL_SPEED, Math.max(360, Math.hypot(ball.vx, ball.vy) * 1.24));
+              ball.vx = nx * sp;
+              ball.vy = ny * sp;
+              if (h.hitCooldown <= 0) {
+                h.hitCooldown = 0.22;
+                this.addParticleBurst(h.x, h.y, '#f472b6', 6);
+                if (ball.owner !== h.owner) {
+                  this.dealDamage(ball, h.dmg, h.owner, 'bumper');
+                }
               }
             }
           }
@@ -1690,7 +3237,7 @@ export class ArenaSimulation {
                 const dx = enemy.x - h.x;
                 const dy = enemy.y - h.y;
                 const dist = Math.hypot(dx, dy);
-                if (dist <= h.blastRadius + enemy.radius) {
+                if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.blastRadius) {
                   this.dealDamage(enemy, h.dmg, h.owner, 'meteor');
                   if (dist > 0.01) {
                     enemy.vx += (dx / dist) * 320;
@@ -1705,8 +3252,7 @@ export class ArenaSimulation {
             } else if (h.variant === 'quake') {
               for (const enemy of this.getEnemyBalls(h.owner)) {
                 if (enemy.phaseTimer > 0) continue;
-                const dSq = pointToSegmentDistSq(enemy.x, enemy.y, h.x1, h.y1, h.x2, h.y2);
-                if (dSq <= (enemy.radius + (h.radius || 28)) ** 2) {
+                if (this.segmentDistToBall(enemy, h.x1, h.y1, h.x2, h.y2) <= (h.radius || 28)) {
                   this.dealDamage(enemy, h.dmg, h.owner, 'quake');
                   enemy.vy += (enemy.y < h.y1 ? -1 : 1) * 240;
                   enemy.stunTimer = Math.max(enemy.stunTimer, 0.25);
@@ -1741,7 +3287,8 @@ export class ArenaSimulation {
           }
           for (const enemy of this.getEnemyBalls(h.owner)) {
             if (enemy.phaseTimer > 0) continue;
-            if (Math.abs(enemy.x - h.x) <= halfW + enemy.radius && Math.abs(enemy.y - h.y) <= halfH + enemy.radius) {
+            const ext = this.getBallExtent(enemy);
+            if (Math.abs(enemy.x - h.x) <= halfW + ext.halfX && Math.abs(enemy.y - h.y) <= halfH + ext.halfY) {
               enemy.vx += (h.sweepVx || 0) * 1.4 * dt;
               enemy.vy += (h.sweepVy || 0) * 1.4 * dt;
               if (!h.hitIds[enemy.id]) {
@@ -1757,7 +3304,9 @@ export class ArenaSimulation {
             const dx = enemy.x - h.x;
             const dy = enemy.y - h.y;
             const dist = Math.hypot(dx, dy);
-            if (Math.abs(dist - h.currentRadius) <= enemy.radius + 16) {
+            const cp = this.closestPointOnBall(enemy, h.x, h.y);
+            const ext = this.getBallExtent(enemy);
+            if (cp.dist <= h.currentRadius + 16 && dist + ext.maxRadius >= h.currentRadius - 16) {
               h.hitIds[enemy.id] = true;
               this.dealDamage(enemy, h.dmg, h.owner, 'wave');
               if (h.knockback && dist > 0.01) {
@@ -1775,8 +3324,7 @@ export class ArenaSimulation {
         if (h.hitCooldown <= 0) {
           for (const enemy of this.getEnemyBalls(h.owner)) {
             if (enemy.phaseTimer > 0) continue;
-            const dist = Math.hypot(enemy.x - h.x, enemy.y - h.y);
-            if (dist <= enemy.radius + h.radius) {
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
               h.hitCooldown = 0.55;
               const dmg = h.roll * (h.dmgPerPip || 1);
               this.dealDamage(enemy, dmg, h.owner, 'dice');
@@ -1797,7 +3345,7 @@ export class ArenaSimulation {
             const dx = enemy.x - h.x;
             const dy = enemy.y - h.y;
             const dist = Math.hypot(dx, dy);
-            if (dist <= enemy.radius + h.radius) {
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
               h.hitCooldown = 0.52;
               this.dealDamage(enemy, h.dmg, h.owner, 'cactus');
               if (h.knockback && dist > 0.01) {
@@ -1827,7 +3375,7 @@ export class ArenaSimulation {
         let taken = false;
         for (const enemy of this.getEnemyBalls(h.owner)) {
           if (enemy.phaseTimer > 0) continue;
-          if (Math.hypot(enemy.x - h.x, enemy.y - h.y) <= enemy.radius + h.radius) {
+          if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
             this.dealDamage(enemy, h.enemyDmg, h.owner, 'drop');
             this.addParticleBurst(h.x, h.y, '#fda4af', 6);
             taken = true;
@@ -1837,7 +3385,7 @@ export class ArenaSimulation {
         if (!taken && !(h.allyGrace > 0)) {
           for (const ally of this.balls) {
             if (ally.owner !== h.owner || ally.hp <= 0 || ally.hp >= ally.maxHp) continue;
-            if (Math.hypot(ally.x - h.x, ally.y - h.y) <= ally.radius + h.radius) {
+            if (this.closestPointOnBall(ally, h.x, h.y).dist <= h.radius) {
               this.healBall(ally, h.heal);
               this.addParticleBurst(h.x, h.y, '#86efac', 6);
               taken = true;
@@ -1856,8 +3404,7 @@ export class ArenaSimulation {
         if (h.hitCooldown <= 0) {
           for (const enemy of this.getEnemyBalls(h.owner)) {
             if (enemy.phaseTimer > 0) continue;
-            const dist = Math.hypot(enemy.x - h.x, enemy.y - h.y);
-            if (dist <= enemy.radius + h.radius) {
+            if (this.closestPointOnBall(enemy, h.x, h.y).dist <= h.radius) {
               h.hitCooldown = 0.65;
               this.dealDamage(enemy, h.dmg, h.owner, 'spike');
               if (h.poisonTicks > 0) {
@@ -1902,8 +3449,7 @@ export class ArenaSimulation {
             }
             const dx = parent.x - p.x;
             const dy = parent.y - p.y;
-            const d = Math.hypot(dx, dy);
-            if (d <= parent.radius + p.radius + 6) {
+            if (this.closestPointOnBall(parent, p.x, p.y).dist <= p.radius + 6) {
               this.projectiles.splice(i, 1);
               continue;
             }
@@ -1933,7 +3479,7 @@ export class ArenaSimulation {
             p.zapCd = 0.42;
             for (const enemy of this.getEnemyBalls(p.owner)) {
               if (enemy.phaseTimer > 0) continue;
-              if (Math.hypot(enemy.x - p.x, enemy.y - p.y) <= p.zapRadius + enemy.radius) {
+              if (this.closestPointOnBall(enemy, p.x, p.y).dist <= p.zapRadius) {
                 this.dealDamage(enemy, p.zapDmg || 3, p.owner, 'plasma_zap');
                 this.addParticleBurst(enemy.x, enemy.y, '#93c5fd', 4);
                 break;
@@ -2003,8 +3549,13 @@ export class ArenaSimulation {
           if (!dragged) {
             p.dragTargetId = null;
           } else {
-            dragged.x = Math.max(b.left + dragged.radius, Math.min(b.right - dragged.radius, p.x));
-            dragged.y = Math.max(b.top + dragged.radius, Math.min(b.bottom - dragged.radius, p.y));
+            const ext = this.getBallExtent(dragged);
+            const minX = b.left - ext.minX;
+            const maxX = b.right - ext.maxX;
+            const minY = b.top - ext.minY;
+            const maxY = b.bottom - ext.maxY;
+            dragged.x = minX <= maxX ? Math.max(minX, Math.min(maxX, p.x)) : (b.left + b.right) * 0.5;
+            dragged.y = minY <= maxY ? Math.max(minY, Math.min(maxY, p.y)) : (b.top + b.bottom) * 0.5;
             dragged.vx = p.vx * 0.7;
             dragged.vy = p.vy * 0.7;
             p.dragTick -= dt;
@@ -2020,8 +3571,7 @@ export class ArenaSimulation {
         let consumed = false;
         for (const enemy of this.getEnemyBalls(p.owner)) {
           if (enemy.phaseTimer > 0 || (p.hitIds && p.hitIds[enemy.id])) continue;
-          const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
-          if (dist <= enemy.radius + p.radius) {
+          if (this.closestPointOnBall(enemy, p.x, p.y).dist <= p.radius) {
             // Check directional Shield Arc reflection
             if (enemy.shieldHalfWidth > 0 && enemy.reflectProj && !p.piercing) {
               const incomingAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
