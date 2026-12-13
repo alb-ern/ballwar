@@ -80,9 +80,9 @@ function test(name, fn) {
 
 const log = typeof print === 'function' ? print : console.log;
 
-test('Roster contains 131 unique balls with valid rarities, handlers, and 100-HP standard', () => {
+test('Roster contains 150 unique balls with valid rarities, handlers, and 100-HP standard', () => {
   assert(SUDDEN_DEATH_START_SEC === 30, `Expected SUDDEN_DEATH_START_SEC === 30, got ${SUDDEN_DEATH_START_SEC}`);
-  assert(BALL_DEFS.length === 131, `Expected 131 balls, got ${BALL_DEFS.length}`);
+  assert(BALL_DEFS.length === 150, `Expected 150 balls, got ${BALL_DEFS.length}`);
   const seen = new Set();
   const expectedHp = { cell: 15, berserker: 135, micro: 70, coughingbaby: 55 };
   const contactIds = new Set([

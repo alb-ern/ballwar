@@ -145,6 +145,8 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       portalColor: h.portalColor,
       w: h.w,
       h: h.h,
+      width: h.width,
+      struck: h.struck,
       delay: h.delay,
       fuse: h.fuse,
       roll: h.roll,
@@ -168,6 +170,7 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       radius: p.radius,
       angle: p.angle,
       color: p.color,
+      ttl: p.ttl,
     })),
     helpers: sim.helpers.map((h) => ({
       id: h.id,
@@ -182,6 +185,8 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       angle: h.angle,
       facing: h.facing,
       dmg: h.dmg,
+      charge: h.charge,
+      hitsLeft: h.hitsLeft,
     })),
     texts: newTexts,
     particles: newParticles,
@@ -279,5 +284,6 @@ export function stepMirrorVisuals(mirrorSim, dt) {
   for (const p of mirrorSim.projectiles) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    if (typeof p.ttl === 'number') p.ttl = Math.max(0, p.ttl - dt);
   }
 }
