@@ -151,14 +151,16 @@ export class BroadcastCompositor {
     ctx.strokeStyle = isBlue ? 'rgba(56, 189, 248, 0.5)' : 'rgba(251, 113, 133, 0.5)';
     ctx.stroke();
 
-    // Portrait
-    const portraitR = Math.min(36, h * 0.3);
+    // Portrait (fit strictly above HP bar at barY = y + h - 42)
+    const availH = Math.max(48, h - 50);
+    const portraitR = Math.min(36, Math.floor(availH * 0.33));
     const px = isBlue ? x + 22 + portraitR : x + w - 22 - portraitR;
-    const py = y + h * 0.44;
+    const py = y + 6 + availH * 0.50;
     drawBallBody(ctx, def, px, py, portraitR, {
       owner,
       time: videoT,
       stage,
+      isPreview: true,
     });
 
     // Name + rarity
@@ -455,7 +457,7 @@ export class BroadcastCompositor {
     ctx.strokeStyle = accent;
     ctx.stroke();
 
-    drawBallBody(ctx, winDef, 0, -68, 56, { owner: winner, time: videoT, stage: winStage });
+    drawBallBody(ctx, winDef, 0, -68, 56, { owner: winner, time: videoT, stage: winStage, isPreview: true });
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

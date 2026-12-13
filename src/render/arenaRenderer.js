@@ -1,13 +1,18 @@
 import { ARENA_SIZE, PHASES } from '../sim/constants.js';
+import { getBallExtent } from '../sim/physics.js';
 import { drawBallBody } from './ballArt.js';
 import { drawHypergamyChart } from './ballArtMeme.js';
 
 function drawAimArrow(ctx, ball, angle, bounds, color) {
+  const ext = ball.shape && ball.shape !== 'circle' ? getBallExtent(ball) : null;
+  const extMaxR = ext ? ext.maxRadius : ball.radius;
+  const padX = ext ? ext.halfX : ball.radius;
+  const padY = ext ? ext.halfY : ball.radius;
   const len = 88;
-  const startX = ball.x + Math.cos(angle) * (ball.radius + 8);
-  const startY = ball.y + Math.sin(angle) * (ball.radius + 8);
-  const endX = ball.x + Math.cos(angle) * (ball.radius + len);
-  const endY = ball.y + Math.sin(angle) * (ball.radius + len);
+  const startX = ball.x + Math.cos(angle) * (extMaxR + 8);
+  const startY = ball.y + Math.sin(angle) * (extMaxR + 8);
+  const endX = ball.x + Math.cos(angle) * (extMaxR + len);
+  const endY = ball.y + Math.sin(angle) * (extMaxR + len);
 
   // Subtle 1-bounce trajectory raycast preview
   const dx = Math.cos(angle);
@@ -16,17 +21,17 @@ function drawAimArrow(ctx, ball, angle, bounds, color) {
   let hitNx = 0;
   let hitNy = 0;
   if (dx < -1e-4) {
-    const t = (bounds.left + ball.radius - ball.x) / dx;
+    const t = (bounds.left + padX - ball.x) / dx;
     if (t > 0 && t < tMin) { tMin = t; hitNx = 1; hitNy = 0; }
   } else if (dx > 1e-4) {
-    const t = (bounds.right - ball.radius - ball.x) / dx;
+    const t = (bounds.right - padX - ball.x) / dx;
     if (t > 0 && t < tMin) { tMin = t; hitNx = -1; hitNy = 0; }
   }
   if (dy < -1e-4) {
-    const t = (bounds.top + ball.radius - ball.y) / dy;
+    const t = (bounds.top + padY - ball.y) / dy;
     if (t > 0 && t < tMin) { tMin = t; hitNx = 0; hitNy = 1; }
   } else if (dy > 1e-4) {
-    const t = (bounds.bottom - ball.radius - ball.y) / dy;
+    const t = (bounds.bottom - padY - ball.y) / dy;
     if (t > 0 && t < tMin) { tMin = t; hitNx = 0; hitNy = -1; }
   }
 
@@ -75,7 +80,7 @@ function drawAimArrow(ctx, ball, angle, bounds, color) {
 
 function drawHazard(ctx, h, bounds, time) {
   ctx.save();
-  const alphaFade = Math.min(1, h.ttl / 1.2);
+  const alphaFade = Math.min(1, (h.ttl ?? 1) / 1.2);
   ctx.globalAlpha = alphaFade;
 
   switch (h.kind) {
@@ -477,6 +482,482 @@ function drawHazard(ctx, h, bounds, time) {
       break;
     }
 
+    case 'andes_tremor': {
+      const rr = h.currentRadius || h.radius || 42;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const a = (i * Math.PI * 2) / 24;
+        const jag = i % 2 === 0 ? rr : rr * 0.86;
+        const px = h.x + Math.cos(a) * jag;
+        const py = h.y + Math.sin(a) * jag;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rr * 0.68, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+
+    case 'tire_skid': {
+      const rad = h.radius || 36;
+      ctx.translate(h.x, h.y);
+      ctx.rotate(h.angle || 0);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeStyle = 'rgba(255, 206, 0, 0.55)';
+      ctx.lineWidth = 1.5;
+      for (const oy of [-10, 6]) {
+        ctx.fillRect(-rad * 0.75, oy, rad * 1.5, 6);
+      }
+      ctx.strokeStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-rad * 0.4, -12);
+      ctx.lineTo(-rad * 0.25, -16);
+      ctx.moveTo(rad * 0.25, 13);
+      ctx.lineTo(rad * 0.42, 17);
+      ctx.stroke();
+      break;
+    }
+
+    case 'uranium_rod': {
+      const rad = h.radius || 44;
+      const pulse = 0.9 + Math.sin(time * 9) * 0.1;
+      const g = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, rad * pulse);
+      g.addColorStop(0, 'rgba(190, 242, 100, 0.65)');
+      g.addColorStop(0.6, 'rgba(132, 204, 22, 0.24)');
+      g.addColorStop(1, 'rgba(132, 204, 22, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rad * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Central glowing Uranium fuel cylinder
+      ctx.fillStyle = '#bef264';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(h.x - 8, h.y - 18, 16, 36, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(h.x - 4, h.y - 10, 8, 20);
+      break;
+    }
+
+    case 'sand_whirl': {
+      const rad = h.radius || 66;
+      ctx.translate(h.x, h.y);
+      ctx.rotate(time * 5.2);
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.fill();
+      for (let k = 0; k < 3; k++) {
+        ctx.strokeStyle = k % 2 === 0 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(245, 158, 11, 0.7)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad * (0.32 + k * 0.28), k * 1.1, k * 1.1 + Math.PI * 1.35);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'ra_sunbeam': {
+      const w = h.width ?? 18;
+      if ((h.delay ?? 0) > 0) {
+        ctx.setLineDash([8, 7]);
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(h.x1, h.y1);
+        ctx.lineTo(h.x2, h.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(h.x1, h.y1, 10, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = w;
+        ctx.shadowColor = '#fde047';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(h.x1, h.y1);
+        ctx.lineTo(h.x2, h.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#fef9c3';
+        ctx.lineWidth = Math.max(5, w * 0.44);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+      break;
+    }
+
+    case 'exhaust_plume': {
+      const rad = h.radius || 36;
+      const g = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, rad);
+      g.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
+      g.addColorStop(0.5, 'rgba(249, 115, 22, 0.45)');
+      g.addColorStop(1, 'rgba(100, 116, 139, 0.08)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      break;
+    }
+
+    case 'hot_tea': {
+      const rad = h.radius || 72;
+      ctx.fillStyle = 'rgba(180, 83, 9, 0.34)';
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Rising steam wisps
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.62)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (const ox of [-rad * 0.35, 0, rad * 0.35]) {
+        const wave = Math.sin(time * 5 + ox) * 5;
+        ctx.beginPath();
+        ctx.moveTo(h.x + ox, h.y + 4);
+        ctx.quadraticCurveTo(h.x + ox + wave, h.y - 12, h.x + ox - wave, h.y - 24);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'croissant_caltrop': {
+      const rad = h.radius || 25;
+      ctx.translate(h.x, h.y);
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 2.2;
+      // Steel spikes around crescent
+      ctx.fillStyle = '#cbd5e1';
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI * 2) / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rad * 0.95, Math.sin(a) * rad * 0.95);
+        ctx.lineTo(Math.cos(a - 0.22) * rad * 0.5, Math.sin(a - 0.22) * rad * 0.5);
+        ctx.lineTo(Math.cos(a + 0.22) * rad * 0.5, Math.sin(a + 0.22) * rad * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Curved golden croissant core
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.62, Math.PI * 0.15, Math.PI * 1.85);
+      ctx.arc(rad * 0.18, 0, rad * 0.38, Math.PI * 1.85, Math.PI * 0.15, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'katana_cut': {
+      const w = h.width ?? 24;
+      if ((h.delay ?? 0) > 0) {
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(h.x1, h.y1);
+        ctx.lineTo(h.x2, h.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = w * 0.72;
+        ctx.shadowColor = '#fb7185';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(h.x1, h.y1);
+        ctx.lineTo(h.x2, h.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(4, w * 0.26);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+      break;
+    }
+
+    case 'ice_rink': {
+      const rad = h.radius || 82;
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.32)';
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Center red hockey line & skate scratches
+      ctx.strokeStyle = 'rgba(220, 38, 38, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(h.x - rad * 0.88, h.y);
+      ctx.lineTo(h.x + rad * 0.88, h.y);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 1.6;
+      for (const [sx, sy] of [[-0.4, -0.35], [0.2, 0.3], [-0.15, -0.15]]) {
+        ctx.beginPath();
+        ctx.moveTo(h.x + sx * rad, h.y + sy * rad);
+        ctx.lineTo(h.x + (sx + 0.28) * rad, h.y + (sy - 0.16) * rad);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'boiling_marinara': {
+      const rad = h.radius || 66;
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.38)';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Simmering bubbles & basil flecks
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.25 + time * 1.2;
+        const dist = rad * (0.25 + (k % 3) * 0.2);
+        const bx = h.x + Math.cos(a) * dist;
+        const by = h.y + Math.sin(a) * dist;
+        const br = 3.5 + Math.abs(Math.sin(time * 7 + k)) * 3.5;
+        ctx.fillStyle = 'rgba(254, 202, 202, 0.72)';
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(h.x - 14, h.y + 8, 7, 4);
+      ctx.fillRect(h.x + 12, h.y - 14, 7, 4);
+      break;
+    }
+
+    case 'alpine_fortress': {
+      const rr = h.currentRadius || h.radius || 46;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI * 2) / 8 + Math.PI / 8;
+        const px = h.x + Math.cos(a) * rr;
+        const py = h.y + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      break;
+    }
+
+    case 'hoof_dust': {
+      const rad = h.radius || 42;
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.25)';
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+      ctx.lineWidth = 2;
+      for (const [ox, oy, sr] of [[-0.28, 0.1, 0.62], [0.24, -0.14, 0.56], [0, 0.2, 0.5]]) {
+        ctx.beginPath();
+        ctx.arc(h.x + ox * rad, h.y + oy * rad, rad * sr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'beat_drop_ring': {
+      const rr = h.currentRadius || h.radius || 48;
+      ctx.strokeStyle = '#ec4899';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12 + time * 3;
+        ctx.beginPath();
+        ctx.moveTo(h.x + Math.cos(a) * (rr - 6), h.y + Math.sin(a) * (rr - 6));
+        ctx.lineTo(h.x + Math.cos(a) * (rr + 8), h.y + Math.sin(a) * (rr + 8));
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'monsoon_cloud': {
+      const rad = h.radius || 76;
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.56)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Rain streaks
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+      ctx.lineWidth = 2;
+      for (let r = -2; r <= 2; r++) {
+        const rx = h.x + r * rad * 0.28;
+        const ry = h.y + ((time * 120 + r * 17) % (rad * 0.7)) - rad * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 5, ry + 14);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'lightning_arc': {
+      const w = h.width ?? 18;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = Math.max(4, w * 0.45);
+      ctx.shadowColor = '#7dd3fc';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(h.x1, h.y1);
+      const segs = 5;
+      for (let s = 1; s < segs; s++) {
+        const f = s / segs;
+        const jit = ((s % 2 === 0 ? 1 : -1) * 14);
+        const nx = -(h.y2 - h.y1) / (Math.hypot(h.x2 - h.x1, h.y2 - h.y1) || 1);
+        const ny = (h.x2 - h.x1) / (Math.hypot(h.x2 - h.x1, h.y2 - h.y1) || 1);
+        ctx.lineTo(
+          h.x1 + (h.x2 - h.x1) * f + nx * jit,
+          h.y1 + (h.y2 - h.y1) * f + ny * jit
+        );
+      }
+      ctx.lineTo(h.x2, h.y2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      break;
+    }
+
+    case 'baguette_thrust': {
+      const w = h.width ?? 22;
+      const dx = h.x2 - h.x1;
+      const dy = h.y2 - h.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const ang = h.angle ?? Math.atan2(dy, dx);
+      ctx.translate(h.x1, h.y1);
+      ctx.rotate(ang);
+      // Wind-thrust cone
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.24)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(len, -w * 0.75);
+      ctx.lineTo(len, w * 0.75);
+      ctx.closePath();
+      ctx.fill();
+      // Golden scored baguette lance
+      ctx.fillStyle = '#eab308';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(0, -6, len * 0.92, 12, 6);
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'fiesta_candy': {
+      const rad = h.radius || 17;
+      ctx.translate(h.x, h.y);
+      ctx.rotate(Math.sin(time * 4 + (h.id || 0)) * 0.25);
+      // Twisted wrapper ends
+      ctx.fillStyle = '#ec4899';
+      ctx.beginPath();
+      ctx.moveTo(-rad * 0.6, 0);
+      ctx.lineTo(-rad * 1.08, -rad * 0.44);
+      ctx.lineTo(-rad * 1.08, rad * 0.44);
+      ctx.closePath();
+      ctx.moveTo(rad * 0.6, 0);
+      ctx.lineTo(rad * 1.08, -rad * 0.44);
+      ctx.lineTo(rad * 1.08, rad * 0.44);
+      ctx.closePath();
+      ctx.fill();
+      // Striped candy center
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rad * 0.66, rad * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+
+    case 'zeus_pillar': {
+      const rad = h.radius || 68;
+      if ((h.delay ?? 0) > 0) {
+        ctx.strokeStyle = '#facc15';
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, rad * 0.55, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Towering Olympian thunderbolt pillar
+        const grad = ctx.createLinearGradient(h.x - rad * 0.55, h.y, h.x + rad * 0.55, h.y);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        grad.addColorStop(0.3, 'rgba(56, 189, 248, 0.72)');
+        grad.addColorStop(0.5, 'rgba(254, 249, 195, 0.96)');
+        grad.addColorStop(0.7, 'rgba(56, 189, 248, 0.72)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(h.x - rad * 0.6, bounds.top, rad * 1.2, h.y - bounds.top);
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case 'lucha_leap': {
+      const rr = h.currentRadius || h.radius || 50;
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rr * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+
     default:
       break;
   }
@@ -601,6 +1082,201 @@ function drawProjectile(ctx, p, time = 0) {
     ctx.textBaseline = 'middle';
     const icon = p.piece === 'rook' ? '♖' : p.piece === 'bishop' ? '♗' : '♕';
     ctx.fillText(icon, p.x, p.y + 1);
+  } else if (p.kind === 'prism_laser') {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle ?? angle);
+    const pr = p.radius || 9;
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = p.color || '#ef3340';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pr * 1.9, 0);
+    ctx.lineTo(0, -pr * 0.65);
+    ctx.lineTo(-pr * 1.4, 0);
+    ctx.lineTo(0, pr * 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(pr * 1.1, 0);
+    ctx.lineTo(0, -pr * 0.25);
+    ctx.lineTo(-pr * 0.8, 0);
+    ctx.lineTo(0, pr * 0.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  } else if (p.kind === 'plunger_shot') {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    const pr = p.radius || 11;
+    // Wooden handle
+    ctx.fillStyle = '#d97706';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-pr * 1.45, -2.5, pr * 1.45, 5, 2);
+    ctx.fill();
+    ctx.stroke();
+    // Red rubber suction cup
+    ctx.fillStyle = '#dc143c';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(pr * 0.2, 0, pr * 0.78, -Math.PI * 0.55, Math.PI * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (p.kind === 'teacup_mortar') {
+    ctx.translate(p.x, p.y);
+    const ttl = p.ttl ?? 0.5;
+    const arcScale = 1 + Math.sin(Math.max(0, Math.min(1, ttl / 0.8)) * Math.PI) * 0.35;
+    ctx.scale(arcScale, arcScale);
+    ctx.rotate(time * 9 + (p.id || 0));
+    const pr = p.radius || 12;
+    // Porcelain teacup + handle + amber tea
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(pr * 0.72, 0, pr * 0.32, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, pr * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath();
+    ctx.arc(0, 0, pr * 0.54, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.kind === 'broadside_salvo') {
+    const pr = p.radius || 12;
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.arc(p.x - pr * 0.3, p.y - pr * 0.3, pr * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.kind === 'sakura_petal') {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(time * 7 + (p.id || 0));
+    const pr = p.radius || 9;
+    ctx.fillStyle = '#fbcfe8';
+    ctx.strokeStyle = '#ec4899';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, pr * 0.9);
+    ctx.quadraticCurveTo(-pr, 0, -pr * 0.4, -pr * 0.85);
+    ctx.lineTo(0, -pr * 0.45);
+    ctx.lineTo(pr * 0.4, -pr * 0.85);
+    ctx.quadraticCurveTo(pr, 0, 0, pr * 0.9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (p.kind === 'hockey_puck') {
+    const pr = p.radius || 11;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pr, pr * 0.84, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#d80621';
+    ctx.beginPath();
+    ctx.arc(0, 0, pr * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.kind === 'pizza_slice_wheel') {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle ?? (time * 12));
+    const pr = p.radius || 14;
+    // Cheesy triangular slice
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pr * 1.08, 0);
+    ctx.lineTo(-pr * 0.85, -pr * 0.82);
+    ctx.lineTo(-pr * 0.85, pr * 0.82);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Golden crust edge
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-pr * 0.85, -pr * 0.78);
+    ctx.lineTo(-pr * 0.85, pr * 0.78);
+    ctx.stroke();
+    // Pepperoni slices
+    ctx.fillStyle = '#dc2626';
+    for (const [px, py] of [[-pr * 0.25, -pr * 0.25], [-pr * 0.35, pr * 0.26], [pr * 0.22, 0]]) {
+      ctx.beginPath();
+      ctx.arc(px, py, pr * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (p.kind === 'horse_bow_arrow') {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle ?? angle);
+    const pr = p.radius || 8;
+    // Wooden shaft
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-pr * 1.9, 0);
+    ctx.lineTo(pr * 1.3, 0);
+    ctx.stroke();
+    // Steel broadhead tip
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pr * 1.9, 0);
+    ctx.lineTo(pr * 0.85, -pr * 0.52);
+    ctx.lineTo(pr * 0.85, pr * 0.52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Red/blue Mongolian fletching
+    ctx.fillStyle = '#da2032';
+    ctx.fillRect(-pr * 1.9, -pr * 0.42, pr * 0.65, pr * 0.4);
+    ctx.fillStyle = '#0066b3';
+    ctx.fillRect(-pr * 1.9, 0.02, pr * 0.65, pr * 0.4);
+  } else if (p.kind === 'chakra_wheel') {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle ?? (time * 14));
+    const pr = p.radius || 16;
+    ctx.fillStyle = '#ff9933';
+    ctx.strokeStyle = '#000080';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI * 2) / 24;
+      const rr = i % 2 === 0 ? pr * 1.12 : pr * 0.82;
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, pr * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   } else {
     ctx.fillStyle = p.color || '#fbbf24';
     ctx.strokeStyle = '#0f172a';
@@ -871,6 +1547,112 @@ function drawHelper(ctx, h, sim) {
     ctx.rotate(h.orbitAngle || 0);
     ctx.fillStyle = '#f97316';
     ctx.fillRect(0, -4, h.radius + 8, 8);
+  } else if (h.kind === 'soccer_ball') {
+    const parent = sim?.balls?.find((b) => b.id === h.parentId);
+    const charge = h.charge ?? parent?.state?.kickCharge ?? 0;
+    const rad = h.radius || 22;
+    ctx.translate(h.x, h.y);
+    if (charge > 0) {
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = Math.min(20, 6 + charge * 3);
+    }
+    ctx.rotate(h.angle || 0);
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = charge >= 3 ? '#facc15' : '#0f172a';
+    ctx.lineWidth = charge >= 3 ? 3 : 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Classic pentagon patches
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+      const px = Math.cos(a) * rad * 0.34;
+      const py = Math.sin(a) * rad * 0.34;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rad * 0.78, Math.sin(a) * rad * 0.78, rad * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (h.kind === 'pinata_effigy') {
+    const rad = h.radius || 26;
+    const hitsLeft = h.hitsLeft ?? 3;
+    ctx.translate(h.x, h.y);
+    ctx.rotate(h.angle || 0);
+    // Dangling colorful paper streamers
+    const streamerCols = ['#ec4899', '#facc15', '#22c55e', '#38bdf8'];
+    ctx.lineWidth = 2.5;
+    for (let i = -1; i <= 1; i++) {
+      ctx.strokeStyle = streamerCols[(i + 1) % streamerCols.length];
+      ctx.beginPath();
+      ctx.moveTo(i * rad * 0.35, rad * 0.6);
+      ctx.lineTo(i * rad * 0.45, rad * 1.15);
+      ctx.stroke();
+    }
+    // 6-point striped star piñata
+    ctx.fillStyle = hitsLeft <= 1 ? '#f43f5e' : '#ec4899';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      const rr = i % 2 === 0 ? rad : rad * 0.56;
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (h.kind === 'spartan_hoplite') {
+    const hr = h.hitRadius || 18;
+    const ang = h.orbitAngle || 0;
+    ctx.translate(h.x, h.y);
+    ctx.rotate(ang);
+    // Projecting dory spear
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-hr * 0.4, 0);
+    ctx.lineTo(hr * 1.45, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(hr * 1.72, 0);
+    ctx.lineTo(hr * 1.25, -hr * 0.28);
+    ctx.lineTo(hr * 1.25, hr * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    // Bronze/gold hoplon shield with crimson face & Lambda emblem
+    ctx.fillStyle = '#b91c1c';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, hr * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-hr * 0.36, hr * 0.36);
+    ctx.lineTo(0, -hr * 0.42);
+    ctx.lineTo(hr * 0.36, hr * 0.36);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -1066,15 +1848,20 @@ export function renderArena(ctx, sim, uiState = {}) {
     }
   }
 
-  // Harpoon tether chains
+  // Harpoon & Plunger tether chains
   for (const p of sim.projectiles) {
-    if (p.kind === 'harpoon') {
+    if (p.kind === 'harpoon' || p.kind === 'plunger_shot') {
       const parent = sim.balls.find((ball) => ball.id === p.parentId && ball.hp > 0);
       if (parent) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([5, 4]);
+        if (p.kind === 'plunger_shot') {
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.82)';
+          ctx.lineWidth = 3;
+        } else {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([5, 4]);
+        }
         ctx.beginPath();
         ctx.moveTo(parent.x, parent.y);
         ctx.lineTo(p.x, p.y);
@@ -1169,11 +1956,12 @@ export function renderArena(ctx, sim, uiState = {}) {
         ctx.save();
         if (!isSelected) ctx.globalAlpha = 0.55;
         if (is2v2 && isSelected) {
+          const extMaxR = ball.shape && ball.shape !== 'circle' ? getBallExtent(ball).maxRadius : ball.radius;
           ctx.strokeStyle = ball.owner === 1 ? '#7dd3fc' : '#fda4af';
           ctx.lineWidth = 3;
           ctx.setLineDash([6, 4]);
           ctx.beginPath();
-          ctx.arc(ball.x, ball.y, ball.radius + 11, 0, Math.PI * 2);
+          ctx.arc(ball.x, ball.y, extMaxR + 11, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -1251,13 +2039,16 @@ export function renderArena(ctx, sim, uiState = {}) {
       ctx.restore();
     }
 
+    const ext = ball.shape && ball.shape !== 'circle' ? getBallExtent(ball) : null;
+    const extMaxR = ext ? ext.maxRadius : ball.radius;
+
     // Burst Ball nitro boost flame ring
     if (ball.dashTimer > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius + 8, 0, Math.PI * 2);
+      ctx.arc(ball.x, ball.y, extMaxR + 8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1271,7 +2062,7 @@ export function renderArena(ctx, sim, uiState = {}) {
       ctx.shadowColor = '#93c5fd';
       ctx.shadowBlur = 10;
       ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius + 9, ball.shieldAngle - ball.shieldHalfWidth, ball.shieldAngle + ball.shieldHalfWidth);
+      ctx.arc(ball.x, ball.y, extMaxR + 9, ball.shieldAngle - ball.shieldHalfWidth, ball.shieldAngle + ball.shieldHalfWidth);
       ctx.stroke();
       ctx.restore();
     }
@@ -1300,6 +2091,17 @@ export function renderArena(ctx, sim, uiState = {}) {
       stunTimer: ball.stunTimer,
       slowTimer: ball.slowTimer,
       poisonTimer: ball.poisonTimer,
+      dashTimer: ball.dashTimer || 0,
+      angle: ball.angle || 0,
+      vx: ball.vx || 0,
+      vy: ball.vy || 0,
+      facing: ball.facing ?? 1,
+      shape: ball.shape || 'circle',
+      shapeDims: ball.shapeDims || null,
+      state: ball.state,
+      hpRadius: ball.hpRadius ?? null,
+      visualBottomOffset: ball.visualBottomOffset ?? 0,
+      isPreview: false,
       masteryLevel:
         ball.owner === localOwner && uiState.ballMasteryMap
           ? uiState.ballMasteryMap[ball.ballId] || 0
@@ -1307,12 +2109,14 @@ export function renderArena(ctx, sim, uiState = {}) {
     });
 
     // Centered HP number inside ball (Roblox style)
+    const rScale = ball._defRadius ? ball.radius / ball._defRadius : 1;
+    const hpR = ball.hpRadius != null ? ball.hpRadius * rScale : ball.radius;
     ctx.save();
-    ctx.font = `900 ${Math.max(12, Math.round(ball.radius * 0.72))}px "Fredoka", system-ui, sans-serif`;
+    ctx.font = `900 ${Math.max(12, Math.round(hpR * 0.72))}px "Fredoka", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(4.5, Math.round(ball.radius * 0.14));
+    ctx.lineWidth = Math.max(4.5, Math.round(hpR * 0.14));
     ctx.strokeStyle = '#090d16';
     ctx.strokeText(String(Math.ceil(ball.hp)), ball.x, ball.y + 1);
     ctx.fillStyle = '#ffffff';
@@ -1352,6 +2156,12 @@ export function renderArena(ctx, sim, uiState = {}) {
     } else if (ball.ballId === 'robux' && (ball.state?.stacks || 0) > 0) {
       badgeText = `R$${ball.state.stacks}`;
       badgeColor = '#4ade80';
+    } else if (ball.ballId === 'switzerland' && ((ball.state?.goldStacks || 0) > 0 || ball.state?.neutralShield > 0)) {
+      badgeText = (ball.state?.goldStacks || 0) > 0 ? `GOLD x${ball.state.goldStacks}` : 'NEUTRAL';
+      badgeColor = '#facc15';
+    } else if (ball.ballId === 'southkorea' && (ball.state?.apm || 0) > 0) {
+      badgeText = `APM x${ball.state.apm}`;
+      badgeColor = '#ec4899';
     } else if ((ball.chillStacks || 0) > 0) {
       badgeText = `CHILL x${ball.chillStacks}`;
       badgeColor = '#7dd3fc';
@@ -1360,11 +2170,12 @@ export function renderArena(ctx, sim, uiState = {}) {
       badgeColor = '#c084fc';
     }
     if (badgeText) {
+      const bottomOff = Math.max(ext ? ext.maxY : ball.radius, ball.radius + (ball.visualBottomOffset || 0));
       ctx.font = '800 12px system-ui, sans-serif';
       ctx.lineWidth = 3.5;
-      ctx.strokeText(badgeText, ball.x, ball.y + ball.radius + 14);
+      ctx.strokeText(badgeText, ball.x, ball.y + bottomOff + 14);
       ctx.fillStyle = badgeColor;
-      ctx.fillText(badgeText, ball.x, ball.y + ball.radius + 14);
+      ctx.fillText(badgeText, ball.x, ball.y + bottomOff + 14);
     }
     ctx.restore();
   }

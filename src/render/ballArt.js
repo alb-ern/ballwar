@@ -1,5 +1,6 @@
 import { getBallDef } from '../sim/balls.js';
 import { drawExtraBallPattern } from './ballArtExtra.js';
+import { drawCustomShapeBall, drawCountryBallAccessory } from './ballArtCountry.js';
 
 function drawPolygon(ctx, cx, cy, r, sides, rot = 0) {
   ctx.beginPath();
@@ -635,10 +636,18 @@ export function drawBallBody(ctx, ballOrDef, x, y, radius, opts = {}) {
   const id = def.id;
   const time = opts.time || 0;
   const owner = opts.owner || 0;
+  const shape = ballOrDef.shape || opts.shape || def.shape || 'circle';
+  const isPreview = Boolean(opts.isPreview ?? !('vx' in ballOrDef));
 
   ctx.save();
   if (opts.phaseTimer > 0) {
     ctx.globalAlpha = 0.42;
+  }
+
+  if (shape !== 'circle') {
+    drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, { ...opts, isPreview, shape });
+    ctx.restore();
+    return;
   }
 
   // Verity transformation aura
@@ -653,15 +662,15 @@ export function drawBallBody(ctx, ballOrDef, x, y, radius, opts = {}) {
   // Team ring (Blue vs Red) so mirror matches remain crystal clear
   if (owner === 1 || owner === 2) {
     ctx.beginPath();
-    ctx.arc(x, y, radius + Math.max(3.5, radius * 0.08), 0, Math.PI * 2);
+    ctx.arc(x, y, radius + (isPreview ? Math.max(1.8, radius * 0.08) : Math.max(3.5, radius * 0.08)), 0, Math.PI * 2);
     ctx.strokeStyle = owner === 1 ? '#38bdf8' : '#f43f5e';
-    ctx.lineWidth = Math.max(3, Math.round(radius * 0.08));
+    ctx.lineWidth = isPreview ? Math.max(1.8, radius * 0.08) : Math.max(3, Math.round(radius * 0.08));
     ctx.stroke();
   }
 
   // Drop shadow
   ctx.beginPath();
-  ctx.arc(x, y + 3, radius, 0, Math.PI * 2);
+  ctx.arc(x, y + (isPreview ? Math.max(1.5, radius * 0.06) : 3), radius, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(2, 6, 23, 0.35)';
   ctx.fill();
 
@@ -710,7 +719,7 @@ export function drawBallBody(ctx, ballOrDef, x, y, radius, opts = {}) {
   // Outer crisp border
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = isPreview ? Math.max(1.8, radius * 0.08) : 2.5;
   ctx.strokeStyle = opts.slowTimer > 0
     ? '#7dd3fc'
     : opts.poisonTimer > 0
@@ -718,13 +727,16 @@ export function drawBallBody(ctx, ballOrDef, x, y, radius, opts = {}) {
     : '#0f172a';
   ctx.stroke();
 
+  // Unclipped Countryball accessories (hats, helmets, monocles)
+  const topAccOffset = drawCountryBallAccessory(ctx, def, x, y, radius, { ...opts, isPreview });
+
   // Stun chain overlay
   if (opts.stunTimer > 0) {
     ctx.strokeStyle = '#fb7185';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = isPreview ? Math.max(1.6, radius * 0.075) : 3;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.arc(x, y, radius + 6, 0, Math.PI * 2);
+    ctx.arc(x, y, radius + (isPreview ? Math.max(2.6, radius * 0.13) : 6), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -735,36 +747,38 @@ export function drawBallBody(ctx, ballOrDef, x, y, radius, opts = {}) {
     const ringColors = ['', '#d97706', '#e2e8f0', '#facc15', '#e879f9', '#2dd4bf'];
     ctx.save();
     ctx.strokeStyle = ringColors[Math.min(5, mLv)];
-    ctx.lineWidth = mLv >= 4 ? 3 : 2;
+    ctx.lineWidth = mLv >= 4 ? (isPreview ? 2.2 : 3) : (isPreview ? 1.8 : 2);
     if (mLv >= 4) {
       ctx.shadowColor = ringColors[Math.min(5, mLv)];
-      ctx.shadowBlur = mLv === 5 ? 12 : 8;
+      ctx.shadowBlur = mLv === 5 ? (isPreview ? 6 : 12) : (isPreview ? 4 : 8);
     }
     ctx.beginPath();
-    ctx.arc(x, y, radius + Math.max(2, radius * 0.05), 0, Math.PI * 2);
+    ctx.arc(x, y, radius + (isPreview ? Math.max(1.4, radius * 0.05) : Math.max(2, radius * 0.05)), 0, Math.PI * 2);
     ctx.stroke();
 
     // Lv 5 rotating Cosmic Omega starlight motes
     if (mLv >= 5) {
+      const moteDist = radius + (isPreview ? Math.max(4, radius * 0.20) : 9);
+      const moteR = isPreview ? Math.max(1.6, radius * 0.065) : Math.max(2, radius * 0.07);
       for (let i = 0; i < 4; i++) {
         const a = time * 2.2 + (i * Math.PI) / 2;
-        const sx = x + Math.cos(a) * (radius + 9);
-        const sy = y + Math.sin(a) * (radius + 9);
+        const sx = x + Math.cos(a) * moteDist;
+        const sy = y + Math.sin(a) * moteDist;
         ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#2dd4bf';
         ctx.beginPath();
-        ctx.arc(sx, sy, Math.max(2, radius * 0.07), 0, Math.PI * 2);
+        ctx.arc(sx, sy, moteR, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
     // Lv 3+ floating mini crown above ball
     if (mLv >= 3) {
-      const cw = Math.max(12, radius * 0.44);
-      const ch = Math.max(7, radius * 0.24);
-      const cy = y - radius - Math.max(5, radius * 0.14);
+      const cw = isPreview ? Math.max(8, radius * 0.40) : Math.max(12, radius * 0.44);
+      const ch = isPreview ? Math.max(5, radius * 0.21) : Math.max(7, radius * 0.24);
+      const cy = y - radius - (topAccOffset || 0) - (isPreview ? Math.max(2.5, radius * 0.10) : Math.max(5, radius * 0.14));
       ctx.fillStyle = mLv === 5 ? '#2dd4bf' : mLv === 4 ? '#f0abfc' : '#facc15';
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = isPreview ? 1.4 : 1.6;
       ctx.beginPath();
       ctx.moveTo(x - cw * 0.5, cy);
       ctx.lineTo(x - cw * 0.5, cy - ch * 0.85);
@@ -789,6 +803,33 @@ export function renderBallPreview(canvas, ballDef, opts = {}) {
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
-  const r = Math.min(w, h) * 0.35;
-  drawBallBody(ctx, ballDef, w * 0.5, h * 0.54, r, { time: 0.4, ...opts });
+  const minDim = Math.min(w, h);
+  const id = ballDef?.id;
+  const mLv = opts.masteryLevel || 0;
+  const hasOwner = opts.owner === 1 || opts.owner === 2;
+  const hasStun = (opts.stunTimer || 0) > 0;
+  const hasHat = id === 'uk' || id === 'france' || id === 'italy' || id === 'mexico' || id === 'greece';
+
+  let rFactor = 0.35;
+  let yFactor = 0.54;
+
+  if (mLv >= 5) {
+    rFactor *= minDim <= 60 ? 0.65 : 0.78;
+    yFactor = hasHat ? 0.59 : 0.55;
+  } else if (mLv >= 3) {
+    rFactor *= minDim <= 60 ? 0.78 : 0.85;
+    yFactor = hasHat ? 0.59 : 0.57;
+  } else if (hasStun) {
+    rFactor *= minDim <= 60 ? 0.82 : 0.90;
+  } else if (hasOwner || mLv >= 1) {
+    rFactor *= minDim <= 60 ? 0.88 : 0.93;
+  }
+
+  if (hasHat && mLv >= 3) {
+    rFactor = Math.min(rFactor, minDim <= 60 ? 0.23 : 0.26);
+    yFactor = 0.59;
+  }
+
+  const r = minDim * rFactor;
+  drawBallBody(ctx, ballDef, w * 0.5, h * yFactor, r, { time: 0.4, isPreview: true, ...opts });
 }

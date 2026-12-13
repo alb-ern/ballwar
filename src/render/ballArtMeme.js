@@ -1,6 +1,7 @@
 /**
  * Procedural & PNG emblem art for the 20 Meme & Pop-Culture Balls (#101 - #120).
  */
+import { drawCountryBallPattern } from './ballArtCountry.js';
 
 const hypergamyPng = typeof Image !== 'undefined' ? new Image() : null;
 if (hypergamyPng) {
@@ -79,7 +80,7 @@ function drawFourPointStar(ctx, cx, cy, outerR, innerR) {
   ctx.closePath();
 }
 
-export function drawMemeBallPattern(ctx, def, x, y, r) {
+export function drawMemeBallPattern(ctx, def, x, y, r, opts = {}) {
   switch (def.id) {
     case 'hydrogenbomb': {
       ctx.fillStyle = '#0f172a';
@@ -786,6 +787,7 @@ export function drawMemeBallPattern(ctx, def, x, y, r) {
     }
 
     default:
+      drawCountryBallPattern(ctx, def, x, y, r, opts);
       break;
   }
 }
