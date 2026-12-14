@@ -1172,16 +1172,32 @@ export const EXTRA_ABILITY_HANDLERS = {
         const dx = enemy.x - cloud.x;
         const dy = enemy.y - cloud.y;
         const d = Math.hypot(dx, dy) || 1;
-        cloud.vx = (dx / d) * 110;
-        cloud.vy = (dy / d) * 110;
+        cloud.vx = (dx / d) * 175;
+        cloud.vy = (dy / d) * 175;
         ball.state.strikeTimer -= dt;
         if (ball.state.strikeTimer <= 0) {
-          ball.state.strikeTimer = 1.65;
-          if (d <= cloud.radius + enemy.radius) {
-            sim.dealDamage(enemy, 8, ball.owner, 'lightning');
-            sim.emitText(enemy.x, enemy.y - enemy.radius - 12, 'ZAP!', '#fde047');
-            sim.addParticleBurst(enemy.x, enemy.y, '#fef08a', 8);
-          }
+          ball.state.strikeTimer = 1.9;
+          const A = sim.bounds;
+          const px = Math.max(A.left + 40, Math.min(A.right - 40, enemy.x + enemy.vx * 0.26));
+          const py = Math.max(A.top + 40, Math.min(A.bottom - 40, enemy.y + enemy.vy * 0.26));
+          sim.addHazard(
+            {
+              kind: 'zeus_pillar',
+              owner: ball.owner,
+              x: px,
+              y: py,
+              radius: 62,
+              delay: 0.5,
+              maxDelay: 0.5,
+              dmg: 5,
+              knockback: 140,
+              stunDuration: 0.15,
+              struck: false,
+              ttl: 0.9,
+            },
+            2
+          );
+          sim.emitText(px, py - 30, 'ZAP!', '#fde047');
         }
       }
     },
