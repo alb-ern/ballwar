@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shape gallery</title>
+<body style="margin:0;background:#1e293b">
+<canvas id="c" width="1400" height="900"></canvas>
+<script type="module">
+import { BALL_DEFS } from '../src/sim/balls.js';
+import { drawBallBody } from '../src/render/ballArt.js';
+const ctx = document.getElementById('c').getContext('2d');
+const shaped = BALL_DEFS.filter((d) => d.shape && d.shape !== 'circle');
+const cols = 9, cw = 155, ch = 112;
+ctx.font = '12px sans-serif';
+shaped.forEach((d, i) => {
+  const x = (i % cols) * cw + cw / 2, y = Math.floor(i / cols) * ch + 58;
+  const angle = d.shape === 'poly' ? 0.35 : 0;
+  const ball = { ...d, ballId: d.id, vx: 1, vy: 0, angle, radius: d.radius, _defRadius: d.radius, shape: d.shape, shapeDims: d.shapeDims };
+  drawBallBody(ctx, ball, x, y, d.radius * 0.8, { owner: i % 3 === 0 ? 1 : 0, time: 0 });
+  ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'center';
+  ctx.fillText(d.id, x, y + 52);
+});
+document.title = 'done:' + shaped.length;
+</script>

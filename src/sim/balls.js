@@ -3,6 +3,8 @@
  * Default contact damage is 0 unless a ball's mechanic specifically deals contact damage
  * (Verity 5/10/40, Cell 5, Fibonacci 1->1->2->3->5->8...).
  */
+import { applyPolyShapes } from './shapes.js';
+
 export const BALL_DEFS = [
   {
     id: 'verity',
@@ -2451,6 +2453,8 @@ export const BALL_DEFS = [
     aimHint: 'direct',
   },
 ];
+
+applyPolyShapes(BALL_DEFS);
 
 export const BALL_MAP = Object.freeze(
   Object.fromEntries(BALL_DEFS.map((b) => [b.id, b]))

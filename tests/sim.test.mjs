@@ -257,6 +257,38 @@ test('All 120 balls simulate 25s duels without NaN or exceptions', () => {
   }
 });
 
+test('At least 25% of balls are non-circular poly/custom shapes that stay in bounds through Sudden Death without NaN', () => {
+  const shaped = BALL_DEFS.filter((d) => d.shape && d.shape !== 'circle');
+  assert(shaped.length >= Math.ceil(BALL_DEFS.length * 0.25), `Only ${shaped.length} shaped balls`);
+  const foes = ['verity', 'chile', 'knight'];
+  shaped.forEach((def, i) => {
+    const foe = foes[i % foes.length] === def.id ? 'spider' : foes[i % foes.length];
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 4200 + i, suddenDeathStart: 8 });
+    sim.startMatch({ skipDraft: true });
+    sim.setupAimPhase(def.id, foe);
+    sim.balls[0].hp = sim.balls[0].maxHp = 400;
+    sim.balls[1].hp = sim.balls[1].maxHp = 400;
+    sim.launchRound(0.3, Math.PI - 0.3);
+    let moved = 0;
+    for (let tick = 0; tick < 60 * 30 && sim.phase === PHASES.FIGHT; tick++) {
+      sim.step(FIXED_DT);
+      for (const ball of sim.balls) {
+        if (ball.hp <= 0) continue;
+        assert(Number.isFinite(ball.x) && Number.isFinite(ball.y) && Number.isFinite(ball.angle || 0), `NaN in ${def.id}`);
+        const ext = sim.getBallExtent(ball);
+        const b = sim.bounds;
+        assert(
+          ball.x + ext.minX >= b.left - 12 && ball.x + ext.maxX <= b.right + 12 &&
+          ball.y + ext.minY >= b.top - 12 && ball.y + ext.maxY <= b.bottom + 12,
+          `${def.id} escaped arena at tick ${tick}`
+        );
+      }
+      if (tick % 60 === 0) moved += Math.hypot(sim.balls[0].vx, sim.balls[0].vy) > 20 ? 1 : 0;
+    }
+    assert(moved >= 3, `${def.id} appears stuck (moved=${moved})`);
+  });
+});
+
 test('Duplicator multiplies exponentially with halved HP (<= 16 cap) and Doubler stacks x2 per bounce', () => {
   const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 1201 });
   sim.startMatch({ skipDraft: true });

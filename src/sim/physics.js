@@ -126,6 +126,12 @@ export function getBallConvexParts(ball) {
     return [verts];
   }
 
+  if (shape === 'poly') {
+    const parts = d.parts;
+    if (!parts) return null;
+    return parts.map((part) => part.map(([lx, ly]) => rot(lx * s, ly * s)));
+  }
+
   if (shape === 'nepal') {
     const hw = (d.halfW ?? 52) * s;
     const hh = (d.halfH ?? 56) * s;
@@ -159,6 +165,18 @@ export function getBallInertia(ball) {
     case 'triangle': {
       const R = (d.triRadius ?? ball.radius * 1.15) * s;
       raw = 0.25 * m * R * R;
+      break;
+    }
+    case 'poly': {
+      let sum = 0;
+      let cnt = 0;
+      for (const part of d.parts || []) {
+        for (const [x, y] of part) {
+          sum += x * x + y * y;
+          cnt++;
+        }
+      }
+      raw = cnt ? 0.5 * m * (sum / cnt) * s * s : 0.5 * m * ball.radius * ball.radius;
       break;
     }
     case 'nepal': {
@@ -2193,6 +2211,11 @@ export class ArenaSimulation {
       }
 
       if (isCustomShape) {
+        const noseAlign = ball.shape === 'poly' ? ball.shapeDims?.noseAlign || 0 : 0;
+        if (noseAlign > 0 && speed > 20) {
+          const headDiff = normalizeAngle(Math.atan2(ball.vy, ball.vx) - (ball.angle || 0));
+          ball.angle = normalizeAngle((ball.angle || 0) + headDiff * Math.min(1, noseAlign * dt));
+        }
         ball.angle = normalizeAngle((ball.angle || 0) + (ball.angularVel || 0) * dt);
         ball.angularVel = (ball.angularVel || 0) * Math.exp(-(ball.state?.angDamp ?? 0.35) * dt);
       }

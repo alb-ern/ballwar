@@ -3,7 +3,8 @@
  * mounted vehicles/riders, and hats/helmets for Countryballs #132 - #150.
  */
 
-function getPreviewFitScale(id) {
+function getPreviewFitScale(id, dims) {
+  if (dims && dims.parts) return Math.min(1, 46 / (dims.maxR || 50));
   switch (id) {
     case 'chile':
       return 0.64;
@@ -189,6 +190,19 @@ function traceShapePath(ctx, shape, dims, scale, pad = 0, extraChomp = 0) {
     return;
   }
 
+  if (shape === 'poly') {
+    for (const part of dims.parts || []) {
+      for (let i = 0; i < part.length; i++) {
+        const vx = part[i][0] * scale;
+        const vy = part[i][1] * scale;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+    }
+    return;
+  }
+
   if (shape === 'nepal') {
     const hw = (dims.halfW ?? 52) * scale;
     const hh = (dims.halfH ?? 56) * scale;
@@ -255,6 +269,15 @@ function getWorldTopExtent(shape, dims, scale, angle) {
     }
     return Math.max(20 * scale, -minY);
   }
+  if (shape === 'poly') {
+    let minY = 0;
+    const c = Math.cos(angle);
+    const sn = Math.sin(angle);
+    for (const part of dims.parts || []) {
+      for (const [lx, ly] of part) minY = Math.min(minY, (lx * sn + ly * c) * scale);
+    }
+    return Math.max(20 * scale, -minY);
+  }
   if (shape === 'nepal') {
     const hw = (dims.halfW ?? 52) * scale;
     const hh = (dims.halfH ?? 56) * scale;
@@ -272,6 +295,9 @@ function getMaxExtentRadius(shape, dims, scale) {
   }
   if (shape === 'triangle') {
     return (dims.triRadius ?? 56) * scale;
+  }
+  if (shape === 'poly') {
+    return (dims.maxR ?? 56) * scale;
   }
   if (shape === 'nepal') {
     return Math.hypot((dims.halfW ?? 52) * scale, (dims.halfH ?? 56) * scale);
@@ -1042,7 +1068,7 @@ export function drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, opts = {}
   const dims = opts.shapeDims || ballOrDef.shapeDims || def.shapeDims || {};
   const isPreview = Boolean(opts.isPreview ?? !('vx' in ballOrDef));
   const defR = ballOrDef._defRadius || def.radius || 50;
-  const fitScale = getPreviewFitScale(def.id);
+  const fitScale = getPreviewFitScale(def.id, shape === 'poly' ? dims : null);
   const scale = isPreview
     ? (radius / defR) * fitScale
     : Math.max(0.5, Math.min(1.25, radius / defR));
@@ -1077,6 +1103,7 @@ export function drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, opts = {}
     const ringPad = isPreview ? Math.max(1.8, radius * 0.08) : Math.max(3.5, radius * 0.08);
     ctx.strokeStyle = owner === 1 ? '#38bdf8' : '#f43f5e';
     ctx.lineWidth = isPreview ? Math.max(1.8, radius * 0.08) : Math.max(3, Math.round(radius * 0.08));
+    if (shape === 'poly') ctx.lineWidth = ctx.lineWidth * 2 + 5;
     traceShapePath(ctx, shape, dims, scale, ringPad, chomp);
     ctx.stroke();
     ctx.restore();
@@ -1100,13 +1127,26 @@ export function drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, opts = {}
   grad.addColorStop(0, def.primaryColor);
   grad.addColorStop(1, def.secondaryColor);
   traceShapePath(ctx, shape, dims, scale, 0, chomp);
+  if (shape === 'poly') {
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = (isPreview ? Math.max(1.8, radius * 0.08) : 2.5) * 2;
+    ctx.strokeStyle = opts.slowTimer > 0 ? '#7dd3fc' : opts.poisonTimer > 0 ? '#84cc16' : '#0f172a';
+    ctx.stroke();
+  }
   ctx.fillStyle = grad;
   ctx.fill();
 
   ctx.save();
   traceShapePath(ctx, shape, dims, scale, -1, chomp);
   ctx.clip();
-  drawCustomBodyPattern(ctx, def, dims, scale, state, opts);
+  if (shape === 'poly') {
+    if (typeof opts.patternFn === 'function') {
+      ctx.rotate(-angle);
+      opts.patternFn(ctx, 0, 0, 44 * scale);
+    }
+  } else {
+    drawCustomBodyPattern(ctx, def, dims, scale, state, opts);
+  }
   ctx.restore();
 
   // 4. Glossy highlight inside silhouette
@@ -1139,8 +1179,10 @@ export function drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, opts = {}
     : opts.poisonTimer > 0
     ? '#84cc16'
     : '#0f172a';
-  traceShapePath(ctx, shape, dims, scale, 0, chomp);
-  ctx.stroke();
+  if (shape !== 'poly') {
+    traceShapePath(ctx, shape, dims, scale, 0, chomp);
+    ctx.stroke();
+  }
 
   // 7. Stun chain overlay
   if (opts.stunTimer > 0) {

@@ -645,7 +645,10 @@ export function drawBallBody(ctx, ballOrDef, x, y, radius, opts = {}) {
   }
 
   if (shape !== 'circle') {
-    drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, { ...opts, isPreview, shape });
+    const patternFn = shape === 'poly'
+      ? (pctx, px, py, pr) => drawBallPattern(pctx, id, px, py, pr, def, time, opts)
+      : undefined;
+    drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, { ...opts, isPreview, shape, patternFn });
     ctx.restore();
     return;
   }
