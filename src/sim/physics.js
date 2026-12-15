@@ -17,7 +17,7 @@ import {
 } from './constants.js';
 import { getBallDef } from './balls.js';
 import { ABILITY_HANDLERS } from './abilities.js';
-import { getBallTuning } from './balanceTuning.js';
+import { getBallTuning, getEffectiveBallHp } from './balanceTuning.js';
 import {
   applyRelicsOnBallHit,
   applyRelicsOnBeforeDeath,
@@ -1359,11 +1359,7 @@ export class ArenaSimulation {
   }) {
     const tuning = getBallTuning(def.id);
     const speed = speedOverride ?? def.speed;
-    const baseHp =
-      hpOverride ??
-      (['cell', 'berserker', 'micro', 'coughingbaby'].includes(def.id)
-        ? def.hp
-        : Math.max(10, Math.round(def.hp * tuning.hpMult)));
+    const baseHp = hpOverride ?? getEffectiveBallHp(def);
     const hp =
       this.mode === MODES.GAUNTLET && owner === 2 && !isSplitChild && this.bossHpScale !== 1
         ? Math.max(15, Math.round(baseHp * this.bossHpScale))

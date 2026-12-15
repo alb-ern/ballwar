@@ -10,6 +10,7 @@ import {
   SUDDEN_DEATH_START_SEC,
 } from '../sim/constants.js';
 import { BALL_DEFS, getBallDef } from '../sim/balls.js';
+import { getEffectiveBallHp } from '../sim/balanceTuning.js';
 import { BALL_TYPE_LIST, BALL_TYPE_META, getBallTypeMeta } from '../sim/ballTypes.js';
 import { ArenaSimulation } from '../sim/physics.js';
 import { chooseBotAimAngle, chooseBotBall, drawRandomBallChoices } from '../sim/ai.js';
@@ -497,8 +498,8 @@ function updateSandboxPreviews() {
     $('sb-p2-selected').textContent = n2;
     $('sb-name-1').textContent = n1;
     $('sb-name-2').textContent = n2;
-    $('sb-desc-1').textContent = `${d1a.hp + d1b.hp} Team HP • ${d1a.rarity} & ${d1b.rarity}`;
-    $('sb-desc-2').textContent = `${d2a.hp + d2b.hp} Team HP • ${d2a.rarity} & ${d2b.rarity}`;
+    $('sb-desc-1').textContent = `${getEffectiveBallHp(d1a) + getEffectiveBallHp(d1b)} Team HP • ${d1a.rarity} & ${d1b.rarity}`;
+    $('sb-desc-2').textContent = `${getEffectiveBallHp(d2a) + getEffectiveBallHp(d2b)} Team HP • ${d2a.rarity} & ${d2b.rarity}`;
     renderBallPreview($('sb-canvas-1b'), d1b);
     renderBallPreview($('sb-canvas-2b'), d2b);
   } else {
@@ -506,8 +507,8 @@ function updateSandboxPreviews() {
     $('sb-p2-selected').textContent = d2a.name;
     $('sb-name-1').textContent = d1a.name;
     $('sb-name-2').textContent = d2a.name;
-    $('sb-desc-1').textContent = `${d1a.rarity} • ${d1a.hp} HP — ${d1a.quote}`;
-    $('sb-desc-2').textContent = `${d2a.rarity} • ${d2a.hp} HP — ${d2a.quote}`;
+    $('sb-desc-1').textContent = `${d1a.rarity} • ${getEffectiveBallHp(d1a)} HP — ${d1a.quote}`;
+    $('sb-desc-2').textContent = `${d2a.rarity} • ${getEffectiveBallHp(d2a)} HP — ${d2a.quote}`;
   }
 }
 
@@ -1162,7 +1163,7 @@ function renderDraftCards() {
 
     const stats = document.createElement('div');
     stats.className = 'draft-stats';
-    stats.innerHTML = `<span>${def.hp} HP</span><span>•</span><span>${def.contactDmg} Contact</span>`;
+    stats.innerHTML = `<span>${getEffectiveBallHp(def)} HP</span><span>•</span><span>${def.contactDmg} Contact</span>`;
 
     const quote = document.createElement('p');
     quote.className = 'draft-quote';
@@ -2113,7 +2114,7 @@ function renderTeamRows(container, owner, teamIds, colorClass) {
     const def = getBallDef(ballId);
     const liveBalls = sim.balls.filter((b) => b.owner === owner && (b.slotIndex ?? 0) === idx && b.hp > 0);
     const hp = liveBalls.reduce((sum, b) => sum + b.hp, 0);
-    const maxHp = Math.max(1, liveBalls.reduce((sum, b) => sum + b.maxHp, 0) || def.hp);
+    const maxHp = Math.max(1, liveBalls.reduce((sum, b) => sum + b.maxHp, 0) || getEffectiveBallHp(def));
     const pct = liveBalls.length ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
 
     const row = document.createElement('div');
@@ -2201,8 +2202,8 @@ function updateHud() {
 
   const p1Balls = sim.balls.filter((b) => b.owner === 1 && b.hp > 0);
   const p2Balls = sim.balls.filter((b) => b.owner === 2 && b.hp > 0);
-  const fallbackMax1 = team1.reduce((sum, id) => sum + getBallDef(id).hp, 0);
-  const fallbackMax2 = team2.reduce((sum, id) => sum + getBallDef(id).hp, 0);
+  const fallbackMax1 = team1.reduce((sum, id) => sum + getEffectiveBallHp(getBallDef(id)), 0);
+  const fallbackMax2 = team2.reduce((sum, id) => sum + getEffectiveBallHp(getBallDef(id)), 0);
   const hp1 = p1Balls.reduce((sum, b) => sum + b.hp, 0);
   const max1 = Math.max(1, p1Balls.reduce((sum, b) => sum + b.maxHp, 0) || fallbackMax1);
   const hp2 = p2Balls.reduce((sum, b) => sum + b.hp, 0);
@@ -2425,7 +2426,7 @@ function renderDexGrid() {
       <div class="dex-meta-pills">
         <span class="rarity-pill r-${def.rarity}">${def.rarity}</span>
         ${typeBadge}
-        <span class="muted" style="font-size:0.75rem;">${def.hp} HP</span>
+        <span class="muted" style="font-size:0.75rem;">${getEffectiveBallHp(def)} HP</span>
         ${lockBadge}
         ${masteryBadge}
       </div>
@@ -2788,7 +2789,7 @@ function showCapsuleReveal(ball, capsuleName) {
   const rar = $('capsule-reveal-rarity');
   rar.className = `rarity-pill r-${ball.rarity}`;
   rar.textContent = `${ball.rarity} • ${ball.archetype}`;
-  $('capsule-reveal-stats').textContent = `${ball.hp} HP • ${ball.contactDmg} Contact`;
+  $('capsule-reveal-stats').textContent = `${getEffectiveBallHp(ball)} HP • ${ball.contactDmg} Contact`;
   $('capsule-reveal-desc').textContent = ball.details;
   box.classList.remove('hidden');
   box.style.animation = 'none';

@@ -97,11 +97,28 @@ function writeTuningFile(tuningPath) {
   ];
   for (const def of BALL_DEFS) {
     const t = getBallTuning(def.id);
+    const hpMultRounded = Math.round(t.hpMult * 10) / 10;
     lines.push(
-      `  ${def.id}: { hpMult: ${round3(t.hpMult)}, dmgMult: ${round3(t.dmgMult)}, rateMult: ${round3(t.rateMult)} },`
+      `  ${def.id}: { hpMult: ${hpMultRounded}, dmgMult: ${round3(t.dmgMult)}, rateMult: ${round3(t.rateMult)} },`
     );
   }
-  lines.push('};', '', 'export function getBallTuning(ballId) {', '  return BALANCE_TUNING[ballId] || { hpMult: 1, dmgMult: 1, rateMult: 1 };', '}', '');
+  lines.push(
+    '};',
+    '',
+    "const FIXED_HP_BALL_IDS = new Set(['cell', 'berserker', 'micro', 'coughingbaby']);",
+    '',
+    'export function getBallTuning(ballId) {',
+    '  return BALANCE_TUNING[ballId] || { hpMult: 1, dmgMult: 1, rateMult: 1 };',
+    '}',
+    '',
+    'export function getEffectiveBallHp(def) {',
+    '  if (!def) return 100;',
+    '  if (FIXED_HP_BALL_IDS.has(def.id)) return def.hp;',
+    '  const tuning = getBallTuning(def.id);',
+    '  return Math.max(10, Math.round(def.hp * tuning.hpMult));',
+    '}',
+    ''
+  );
   GLib.file_set_contents(tuningPath, lines.join('\n'));
 }
 

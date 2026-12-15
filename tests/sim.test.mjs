@@ -1,4 +1,5 @@
 import { BALL_DEFS } from '../src/sim/balls.js';
+import { BALANCE_TUNING, getEffectiveBallHp } from '../src/sim/balanceTuning.js';
 import { BALL_TYPE_META } from '../src/sim/ballTypes.js';
 import { MOVEMENT_PROFILES } from '../src/sim/movement.js';
 import { ABILITY_HANDLERS } from '../src/sim/abilities.js';
@@ -1458,6 +1459,31 @@ test('Visual Ball Type System classifies all 150 balls across 7–20 clean types
   for (const n of ['poisonspike', 'poisongas', 'snake', 'hive']) {
     assert(byId[n] === 'Nature', `${n} must have type Nature (got ${byId[n]})`);
   }
+});
+
+test('All non-special balls (including all Countryballs) have multiple-of-10 effective HP matching spawned combat maxHp', () => {
+  const fixedSpecial = new Set(['cell', 'berserker', 'micro', 'coughingbaby']);
+  const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 4242 });
+  for (const def of BALL_DEFS) {
+    assert(BALANCE_TUNING[def.id], `Missing explicit BALANCE_TUNING entry for ${def.id}`);
+    const effHp = getEffectiveBallHp(def);
+    if (!fixedSpecial.has(def.id)) {
+      assert(effHp % 10 === 0, `${def.id} effective HP (${effHp}) must be a multiple of 10`);
+    }
+    sim.startMatch({ skipDraft: true });
+    sim.setupAimPhase(def.id, 'verity');
+    const spawned = sim.balls[0];
+    assert(
+      spawned.maxHp === effHp && spawned.hp === effHp,
+      `${def.id} spawned maxHp (${spawned.maxHp}) must equal getEffectiveBallHp (${effHp})`
+    );
+  }
+  const byId = Object.fromEntries(BALL_DEFS.map((b) => [b.id, b]));
+  assert(getEffectiveBallHp(byId.chile) === 110, 'Chile should be 110 HP');
+  assert(getEffectiveBallHp(byId.germany) === 90, 'Germany should be 90 HP');
+  assert(getEffectiveBallHp(byId.egypt) === 80, 'Egypt should be 80 HP');
+  assert(getEffectiveBallHp(byId.canada) === 70, 'Canada should be 70 HP');
+  assert(getEffectiveBallHp(byId.mongolia) === 100, 'Mongolia should be 100 HP');
 });
 
 let spiderWins = 0;
