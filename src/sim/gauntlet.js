@@ -1362,8 +1362,8 @@ export function applyRelicsOnBallHit(sim, ball, enemy, relicIds = []) {
   const spinCount = countRelic(relicIds, 'spin_overdrive');
   if (spinCount > 0 && enemy.hp > 0) {
     const absW = Math.abs(ball.angularVel || 0);
-    if (absW >= 1.0) {
-      const spinBonus = Math.min(5, Math.max(1, Math.round(absW * 0.65))) * spinCount;
+    if (absW >= 0.6) {
+      const spinBonus = Math.min(5, Math.max(1, Math.round(absW * 1.1))) * spinCount;
       sim.dealDamage(enemy, spinBonus, ball.owner, 'relic_spin', ball.ballId);
       sim.emitText(enemy.x, enemy.y - enemy.radius - 12, `SPIN +${spinBonus}!`, '#38bdf8');
     }

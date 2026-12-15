@@ -30,12 +30,12 @@ export const COUNTRY_ABILITY_HANDLERS = {
   /** 132. Chile Ball: Long rotating capsule log with Tip-Whip & Andean Tremor pulses! */
   chile: {
     onInit(sim, ball) {
-      ball.state = { angDamp: 0.28, wallHits: 0, spinCd: 0 };
-      ball.angularVel = (ball.owner === 1 ? 1 : -1) * 3.2;
+      ball.state = { angDamp: 0.45, wallHits: 0, spinCd: 0 };
+      ball.angularVel = (ball.owner === 1 ? 1 : -1) * 2.2;
     },
     onUpdate(sim, ball, dt) {
       ball.state.spinCd = Math.max(0, ball.state.spinCd - dt);
-      if (Math.abs(ball.angularVel || 0) >= 6.2 && ball.state.spinCd <= 0) {
+      if (Math.abs(ball.angularVel || 0) >= 3.4 && ball.state.spinCd <= 0) {
         ball.state.spinCd = 2.1;
         sim.addHazard(
           {
@@ -57,8 +57,8 @@ export const COUNTRY_ABILITY_HANDLERS = {
       }
     },
     onWallHit(sim, ball) {
-      const kick = (sim.rng() > 0.5 ? 1 : -1) * 2.1;
-      ball.angularVel = Math.max(-7.5, Math.min(7.5, (ball.angularVel || 0) + kick));
+      const kick = (sim.rng() > 0.5 ? 1 : -1) * 1.2;
+      ball.angularVel = Math.max(-4.2, Math.min(4.2, (ball.angularVel || 0) + kick));
       ball.state.wallHits += 1;
       if (ball.state.wallHits % 3 === 0 && ball.state.spinCd <= 0) {
         ball.state.spinCd = 1.65;
@@ -84,7 +84,7 @@ export const COUNTRY_ABILITY_HANDLERS = {
       const lever = contactInfo?.leverArm ?? 20;
       const spin = Math.abs(ball.angularVel || 0);
       const tipBonus = lever >= 42 ? 3.5 : lever * 0.06;
-      const dmg = 4.2 + tipBonus + Math.min(4.2, spin * 0.55);
+      const dmg = 4.2 + tipBonus + Math.min(4.2, spin * 0.95);
       sim.dealDamage(enemy, dmg, ball.owner, 'tip_whip');
       if (lever >= 46) {
         sim.emitText(enemy.x, enemy.y - enemy.radius - 10, 'TIP WHIP!', '#ef4444');

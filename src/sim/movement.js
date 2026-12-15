@@ -188,8 +188,8 @@ export function applyPersonalityMovement(sim, ball, dt) {
       // Sweeping boomerang return curve + lively body spin
       const curveRate = (1.28 / Math.max(0.65, shrinkScale)) * ms.dir;
       rotateVelocity(ball, curveRate * dt);
-      if (ball.shape && ball.shape !== 'circle' && Math.abs(ball.angularVel || 0) < 4.5) {
-        ball.angularVel = (ball.angularVel || 0) + ms.dir * 8 * dt;
+      if (ball.shape && ball.shape !== 'circle' && Math.abs(ball.angularVel || 0) < 2.4) {
+        ball.angularVel = (ball.angularVel || 0) + ms.dir * 5 * dt;
       }
       return null;
     }
