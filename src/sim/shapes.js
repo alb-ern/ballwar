@@ -39,7 +39,7 @@ export const POLY_SHAPES = {
 
   // --- Blocks / guns ---
   dice: { parts: [rect(-42, -42, 42, 42)], noseAlign: 0 },
-  chess: { parts: [rect(-40, -36, 24, 36), rect(24, -36, 50, -14), rect(24, 14, 50, 36)], noseAlign: 0 },
+  chess: { parts: [rect(-44, -44, 44, 44)], noseAlign: 0 },
   glass: { parts: [rect(-30, -54, 30, 54)], noseAlign: 0 },
   mirror: { parts: [[[-26, -30], [-12, -52], [12, -52], [26, -30], [26, 30], [12, 52], [-12, 52], [-26, 30]]], noseAlign: 0 },
   cannon: { parts: [rect(-10, -18, 66, 18), rect(-48, -30, -10, 30)], noseAlign: 2.4 },
