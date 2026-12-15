@@ -1319,14 +1319,20 @@ test('Swinging weapon helpers (Axe, Hypergamy) apply blended dislocation & soft 
   }
 });
 
-test('All 38 personality-driven non-homing movement patterns simulate cleanly & Chess is a clean square', () => {
+test('All 20 personality-driven non-homing movement patterns simulate cleanly & Chess is a clean square', () => {
   const chessDef = BALL_DEFS.find((b) => b.id === 'chess');
   assert(
     chessDef.shape === 'poly' && chessDef.shapeDims?.parts?.length === 1 && chessDef.shapeDims.parts[0].length === 4,
     'Chess Ball must be a single 4-vertex square polygon'
   );
   const moveIds = Object.keys(MOVEMENT_PROFILES);
-  assert(moveIds.length >= 30, `Expected at least 30 personality movement profiles (got ${moveIds.length})`);
+  assert(moveIds.length === 20, `Expected 20 crisp personality movement profiles (got ${moveIds.length})`);
+  for (const reverted of ['eclipse', 'conductor', 'chronos', 'tsunami', 'sandstorm', 'phoenix', 'brazil', 'kebab']) {
+    assert(!MOVEMENT_PROFILES[reverted], `${reverted} should use standard ball movement`);
+  }
+  for (const kept of ['snake', 'pacman', 'chess', 'electric', 'anchor', 'cloud', 'hacker']) {
+    assert(MOVEMENT_PROFILES[kept], `${kept} must retain its personality movement profile`);
+  }
   for (let i = 0; i < moveIds.length; i++) {
     const id = moveIds[i];
     const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5300 + i });

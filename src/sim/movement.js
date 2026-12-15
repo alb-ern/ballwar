@@ -1,8 +1,7 @@
 /**
- * Personality-driven non-homing movement patterns for 38 iconic balls.
+ * Personality-driven non-homing movement patterns for 20 iconic balls.
  * Strictly zero enemy-targeting: every pattern expresses the ball's personality
- * through deterministic arena traversal (using sim.rng), from bold signature
- * locomotion to subtle physical quirks.
+ * through crisp, unmistakable arena locomotion (using deterministic sim.rng).
  */
 
 import { ARENA_SIZE, MAX_BALL_SPEED, MIN_BALL_SPEED } from './constants.js';
@@ -26,29 +25,11 @@ export const MOVEMENT_PROFILES = Object.freeze({
   brainrot: 'hyper_twitch',
   orbital: 'kepler_orbit',
 
-  // 22 additional sensible & subtle personality patterns (38 total)
-  spider: 'skitter_step',
-  blackspider: 'skitter_step',
+  // Crisp, non-vertigo keepers from wave 2
+  electric: 'spark_zig',
   anchor: 'heavy_sink',
   cloud: 'breeze_drift',
-  meteor: 'gravity_arc',
-  phoenix: 'thermal_glide',
-  slime: 'jelly_hop',
-  micro: 'dart_flea',
-  electric: 'spark_zig',
-  tsunami: 'tidal_surge',
-  sandstorm: 'desert_gust',
-  conductor: 'rail_cruise',
-  chronos: 'time_pulse',
   hacker: 'glitch_step',
-  sniper: 'perimeter_prowl',
-  dice: 'tumble_roll',
-  coughingbaby: 'wobble_crawl',
-  discordmod: 'lumber_roll',
-  brazil: 'samba_feint',
-  kebab: 'spit_roast',
-  eclipse: 'figure_eight',
-  leech: 'inchworm_crawl',
 });
 
 function ensureMoveState(sim, ball) {
@@ -60,7 +41,6 @@ function ensureMoveState(sim, ball) {
       phase: 0,
       dir,
       pauseTimer: 0,
-      glideAge: 0,
       cardinal: Math.round(Math.atan2(ball.vy || 0, ball.vx || 1) / (Math.PI / 2)) & 3,
     };
   }
@@ -107,7 +87,6 @@ export function applyPersonalityMovement(sim, ball, dt) {
 
   const ms = ensureMoveState(sim, ball);
   ms.t += dt;
-  ms.glideAge += dt;
   const speed = Math.hypot(ball.vx, ball.vy);
   if (speed < 5) return null;
 
@@ -337,183 +316,42 @@ export function applyPersonalityMovement(sim, ball, dt) {
       return null;
     }
 
-    // --- 22 Additional Sensible & Subtle Personality Patterns ---
+    // --- Crisp, non-vertigo keepers from wave 2 ---
 
-    case 'skitter_step': {
-      // Spider / Black Spider: subtle watchful crouch pause then brisk arachnid scuttle
-      if (ms.pauseTimer > 0) {
-        ms.pauseTimer -= dt;
-        return { targetSpeedMult: 0.42 };
-      }
+    case 'spark_zig': {
+      // Electric: crisp crackling lightning-bolt jags every ~0.55s
       ms.timer -= dt;
       if (ms.timer <= 0) {
-        ms.timer = 1.55 + sim.rng() * 0.45;
-        ms.pauseTimer = 0.14;
-        ms.phase = 0.34;
-        rotateVelocity(ball, (sim.rng() - 0.5) * 0.48);
-      }
-      if (ms.phase > 0) {
-        ms.phase = Math.max(0, ms.phase - dt);
-        return { targetSpeedMult: 1.22 };
+        ms.timer = 0.52 + sim.rng() * 0.2;
+        ms.dir = -ms.dir;
+        rotateVelocity(ball, 0.48 * ms.dir);
       }
       return null;
     }
 
     case 'heavy_sink': {
-      // Anchor: gentle iron-weight downward gravity pull across the arena
+      // Anchor: heavy iron-weight downward gravity pull across the arena
       ball.vy += 125 * dt;
       return { targetSpeedMult: 0.96 };
     }
 
     case 'breeze_drift': {
-      // Storm Cloud: buoyant sky-float with soft upward lift & lazy crosswind
-      ball.vy -= 85 * dt;
-      ball.vx += Math.sin(ms.t * 1.45) * 95 * dt;
+      // Storm Cloud: buoyant sky-float gently lifting toward the top of the arena
+      ball.vy -= 90 * dt;
       return { targetSpeedMult: 0.95 };
     }
 
-    case 'gravity_arc': {
-      // Meteor: ballistic falling-star arc with mild downward gravity
-      ball.vy += 105 * dt;
-      return { targetSpeedMult: 1.04 };
-    }
-
-    case 'thermal_glide': {
-      // Phoenix: graceful rhythmic wingbeat swells & soaring curved glides
-      rotateVelocity(ball, Math.sin(ms.t * 1.65) * 0.72 * dt);
-      const wingbeat = 0.9 + 0.24 * (0.5 + 0.5 * Math.sin(ms.t * 4.2));
-      return { targetSpeedMult: wingbeat };
-    }
-
-    case 'jelly_hop': {
-      // Slime: playful rhythmic squish-pause -> boing hop
-      const cycle = (ms.t % 0.95) / 0.95;
-      return { targetSpeedMult: cycle < 0.32 ? 1.26 : 0.84 };
-    }
-
-    case 'dart_flea': {
-      // Micro: tiny skittish flea micro-darts
-      ms.timer -= dt;
-      if (ms.timer <= 0) {
-        ms.timer = 0.55 + sim.rng() * 0.25;
-        rotateVelocity(ball, (sim.rng() - 0.5) * 0.75);
-      }
-      return { targetSpeedMult: 1.05 };
-    }
-
-    case 'spark_zig': {
-      // Electric: subtle crackling lightning jags every ~0.55s
-      ms.timer -= dt;
-      if (ms.timer <= 0) {
-        ms.timer = 0.52 + sim.rng() * 0.2;
-        ms.dir = -ms.dir;
-        rotateVelocity(ball, 0.44 * ms.dir);
-      }
-      return null;
-    }
-
-    case 'tidal_surge': {
-      // Tsunami: rolling ocean ebb & cresting surge with broad wave sway
-      rotateVelocity(ball, Math.sin(ms.t * 1.8) * 0.65 * dt);
-      const swell = 0.86 + 0.34 * (0.5 + 0.5 * Math.sin(ms.t * 2.4));
-      return { targetSpeedMult: swell };
-    }
-
-    case 'desert_gust': {
-      // Sandstorm: shifting ambient crosswind gusts drifting across the court
-      ball.vx += Math.sin(ms.t * 1.25) * 115 * dt;
-      ball.vy += Math.cos(ms.t * 0.95) * 115 * dt;
-      return null;
-    }
-
-    case 'rail_cruise': {
-      // Conductor: steady train cruising smoothly along crisp 8-way rail tracks
-      const oct = Math.PI / 4;
-      const curAng = Math.atan2(ball.vy, ball.vx);
-      const snapped = Math.round(curAng / oct) * oct;
-      let diff = snapped - curAng;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      rotateVelocity(ball, diff * Math.min(1, dt * 4.5));
-      return null;
-    }
-
-    case 'time_pulse': {
-      // Chronos: subtle rhythmic time dilation (slow-mo warp -> fast-forward)
-      const cycle = (ms.t % 2.1) / 2.1;
-      if (cycle < 0.22) return { targetSpeedMult: 0.68 };
-      if (cycle < 0.48) return { targetSpeedMult: 1.32 };
-      return null;
-    }
-
     case 'glitch_step': {
-      // Hacker: subtle perpendicular micro-glitch sidestep every ~1.8s
+      // Hacker: crisp perpendicular micro-glitch sidestep every ~1.7s
       ms.timer -= dt;
       if (ms.timer <= 0) {
         ms.timer = 1.65 + sim.rng() * 0.4;
         ms.dir = -ms.dir;
-        const px = -(ball.lastDirY || 0) * 15 * ms.dir;
-        const py = (ball.lastDirX || 1) * 15 * ms.dir;
+        const px = -(ball.lastDirY || 0) * 16 * ms.dir;
+        const py = (ball.lastDirX || 1) * 16 * ms.dir;
         clampNudge(sim, ball, px, py);
       }
       return null;
-    }
-
-    case 'perimeter_prowl': {
-      // Sniper: subtly prefers outer arena sightlines (gentle drift away from dead center)
-      const rx = ball.x - cx;
-      const ry = ball.y - cy;
-      const r = Math.hypot(rx, ry);
-      const innerR = Math.min(arenaW, arenaH) * 0.22;
-      if (r > 8 && r < innerR) {
-        ball.vx += (rx / r) * 135 * dt;
-        ball.vy += (ry / r) * 135 * dt;
-      }
-      return null;
-    }
-
-    case 'tumble_roll': {
-      // Dice: rolls briskly off wall bounces then gently coasts down like a tumbling die
-      const fresh = Math.max(0, 1 - ms.glideAge * 0.55);
-      return { targetSpeedMult: 0.86 + fresh * 0.26 };
-    }
-
-    case 'wobble_crawl': {
-      // Coughing Baby: mild uneven wobbly toddle with tiny cough hiccups
-      rotateVelocity(ball, Math.sin(ms.t * 4.6) * 0.9 * dt);
-      const cough = Math.sin(ms.t * 3.1) > 0.86 ? 0.74 : 1.02;
-      return { targetSpeedMult: cough };
-    }
-
-    case 'lumber_roll': {
-      // Discord Mod: sluggish lumbering acceleration that builds heavy momentum over long glides
-      const build = Math.min(0.28, ms.glideAge * 0.14);
-      return { targetSpeedMult: 0.86 + build };
-    }
-
-    case 'samba_feint': {
-      // Brazil: playful subtle football/samba shoulder feints while dribbling
-      rotateVelocity(ball, Math.sin(ms.t * 6.0) * 0.95 * dt);
-      return null;
-    }
-
-    case 'spit_roast': {
-      // Doner Kebab: smooth rotisserie sway with gentle rhythmic sizzle cadence
-      rotateVelocity(ball, Math.sin(ms.t * 3.8) * 0.55 * dt);
-      return { targetSpeedMult: 0.94 + 0.12 * (0.5 + 0.5 * Math.sin(ms.t * 5.0)) };
-    }
-
-    case 'figure_eight': {
-      // Eclipse: sweeping cosmic figure-8 oscillation alternating CW and CCW arcs
-      rotateVelocity(ball, Math.sin(ms.t * 1.35) * 1.45 * dt);
-      return null;
-    }
-
-    case 'inchworm_crawl': {
-      // Leech: subtle wriggling inchworm contract-and-stretch creep
-      rotateVelocity(ball, Math.sin(ms.t * 7.2) * 0.65 * dt);
-      const crawl = 0.78 + 0.44 * (0.5 + 0.5 * Math.sin(ms.t * 4.8));
-      return { targetSpeedMult: crawl };
     }
 
     default:
@@ -528,7 +366,6 @@ export function onMovementWallHit(sim, ball, wallHit) {
   const pattern = MOVEMENT_PROFILES[ball.ballId];
   if (!pattern || !wallHit) return;
   const ms = ensureMoveState(sim, ball);
-  ms.glideAge = 0;
 
   if (pattern === 'arcade_grid') {
     if (Math.abs(wallHit.nx) > 0.5) {
@@ -543,11 +380,5 @@ export function onMovementWallHit(sim, ball, wallHit) {
     ms.dir = -ms.dir;
   } else if (pattern === 'kepler_orbit') {
     if (sim.rng() < 0.35) ms.dir = -ms.dir;
-  } else if (pattern === 'tumble_roll') {
-    // Fresh energetic roll kick on wall bounce like a tossed die
-    const sp = Math.min(getCap(ball), Math.max(Math.hypot(ball.vx, ball.vy) * 1.1, (ball.baseSpeed || 320) * 1.12));
-    const cur = Math.hypot(ball.vx, ball.vy) || 1;
-    ball.vx = (ball.vx / cur) * sp;
-    ball.vy = (ball.vy / cur) * sp;
   }
 }
