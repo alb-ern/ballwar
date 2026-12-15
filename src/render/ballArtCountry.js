@@ -1071,7 +1071,7 @@ export function drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, opts = {}
   const fitScale = getPreviewFitScale(def.id, shape === 'poly' ? dims : null);
   const scale = isPreview
     ? (radius / defR) * fitScale
-    : Math.max(0.5, Math.min(1.25, radius / defR));
+    : Math.max(0.5, Math.min(1.75, radius / defR));
   const angle = isPreview ? getPreviewAngle(def.id) : (opts.angle ?? ballOrDef.angle ?? 0);
   const facing = isPreview
     ? 1
@@ -1141,7 +1141,6 @@ export function drawCustomShapeBall(ctx, def, ballOrDef, x, y, radius, opts = {}
   ctx.clip();
   if (shape === 'poly') {
     if (typeof opts.patternFn === 'function') {
-      ctx.rotate(-angle);
       opts.patternFn(ctx, 0, 0, 44 * scale);
     }
   } else {

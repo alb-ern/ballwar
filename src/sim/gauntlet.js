@@ -637,6 +637,119 @@ export const GAUNTLET_RELICS = Object.freeze([
     category: 'Arena',
     desc: 'Every 2.6s emits a gravitational pulse that deflects incoming enemy projectiles.',
   },
+  // 14 New Trade-off, Physics, Chaos & Arena Modifiers (37–50)
+  {
+    id: 'fission_pact',
+    name: 'Fission Pact',
+    icon: '🧬',
+    rarity: 'Legendary',
+    category: 'Chaos',
+    desc: 'Deal 1.5× damage, BUT defeated enemies split into 2 smaller mini-balls (38% HP each)!',
+  },
+  {
+    id: 'inflator_curse',
+    name: 'Balloon Curse',
+    icon: '🎈',
+    rarity: 'Epic',
+    category: 'Physics',
+    desc: 'Every hit you deal inflates the enemy (+4.5% size up to 1.75×), making them huge targets!',
+  },
+  {
+    id: 'twin_cast',
+    name: 'Double Cast',
+    icon: '♊',
+    rarity: 'Mythic',
+    category: 'Skill',
+    desc: 'Skill frequency ×0.6, BUT every active skill casts TWICE with 10ms between casts!',
+  },
+  {
+    id: 'center_monolith',
+    name: 'Central Monolith',
+    icon: '🪨',
+    rarity: 'Epic',
+    category: 'Arena',
+    desc: 'Spawns a huge immovable stone orb in the middle of the arena that rebounds balls & shots.',
+  },
+  {
+    id: 'spin_overdrive',
+    name: 'Gyro Overdrive',
+    icon: '🌪️',
+    rarity: 'Rare',
+    category: 'Physics',
+    desc: '2.2× rotational torque on collisions & deal +1 to +5 bonus clash DMG from spin speed.',
+  },
+  {
+    id: 'corner_portals',
+    name: 'Warp Corners',
+    icon: '🌀',
+    rarity: 'Legendary',
+    category: 'Arena',
+    desc: 'Links opposite arena corners with warp pads — warp diagonally with a +15% speed kick!',
+  },
+  {
+    id: 'berserk_shrink',
+    name: 'Tiny Titan',
+    icon: '🔬',
+    rarity: 'Legendary',
+    category: 'Chaos',
+    desc: 'Start 32% smaller & +22% faster; taking hits shrinks you further & grants up to +35% DMG!',
+  },
+  {
+    id: 'ricochet_barrage',
+    name: 'Super Bounce',
+    icon: '🎱',
+    rarity: 'Epic',
+    category: 'Physics',
+    desc: 'Your projectiles gain +2 extra wall bounces & deal +18% bonus DMG per bounce (max +54%).',
+  },
+  {
+    id: 'vampiric_pact',
+    name: 'Blood Tax',
+    icon: '🧛',
+    rarity: 'Legendary',
+    category: 'Offense',
+    desc: '+25% Lifesteal on all damage dealt, BUT suffer 1.5 HP/s constant self-burn (non-lethal).',
+  },
+  {
+    id: 'swap_curse',
+    name: 'Phase Swap',
+    icon: '🔀',
+    rarity: 'Mythic',
+    category: 'Chaos',
+    desc: 'Every 6.5s violently swap positions & velocities with the closest enemy ball!',
+  },
+  {
+    id: 'heavy_gravity',
+    name: 'Gravity Core',
+    icon: '🧲',
+    rarity: 'Epic',
+    category: 'Arena',
+    desc: 'Gently pulls all balls toward the arena center + grants +12% clash knockback.',
+  },
+  {
+    id: 'overcharge_crit',
+    name: 'Loaded 5th',
+    icon: '🎯',
+    rarity: 'Rare',
+    category: 'Offense',
+    desc: 'Every 5th hit you deal is a 1.85× CRITICAL HIT with a gold burst & knockback pop!',
+  },
+  {
+    id: 'mirror_shield',
+    name: 'Reflector Rim',
+    icon: '🪞',
+    rarity: 'Legendary',
+    category: 'Defense',
+    desc: 'Every 5.0s gain a 1.1s reflective barrier that bounces enemy projectiles back as yours.',
+  },
+  {
+    id: 'glass_arena',
+    name: 'Shatter Walls',
+    icon: '💎',
+    rarity: 'Mythic',
+    category: 'Arena',
+    desc: 'Hyper-elastic walls for BOTH teams: wall bounces grant +15% speed & +25% next-hit DMG!',
+  },
 ]);
 
 export const MODIFIER_CATEGORIES = Object.freeze([
@@ -698,8 +811,16 @@ export function getRelicExtraRerolls(relicIds = []) {
   return countRelic(relicIds, 'twin_spark');
 }
 
-export function getRelicDmgMult(relicIds = []) {
-  return 1 + countRelic(relicIds, 'glass_cannon') * 0.14;
+export function getRelicDmgMult(relicIds = [], sourceBall = null) {
+  let mult = 1 + countRelic(relicIds, 'glass_cannon') * 0.14;
+  const fission = countRelic(relicIds, 'fission_pact');
+  if (fission > 0) mult *= Math.pow(1.5, fission);
+  const berserk = countRelic(relicIds, 'berserk_shrink');
+  if (berserk > 0 && sourceBall && sourceBall.maxHp > 0) {
+    const missing = Math.max(0, Math.min(1, 1 - sourceBall.hp / sourceBall.maxHp));
+    mult *= 1 + missing * 0.35 * berserk;
+  }
+  return mult;
 }
 
 export function getRelicExecuteMult(relicIds = [], targetBall = null) {
@@ -710,7 +831,9 @@ export function getRelicExecuteMult(relicIds = [], targetBall = null) {
 
 export function getRelicRadiusMult(relicIds = []) {
   const f = countRelic(relicIds, 'featherweight_dash');
-  return f > 0 ? Math.max(0.68, Math.pow(0.85, f)) : 1;
+  const b = countRelic(relicIds, 'berserk_shrink');
+  if (f <= 0 && b <= 0) return 1;
+  return Math.max(0.54, Math.pow(0.85, f) * Math.pow(0.68, b));
 }
 
 export function getRelicEnemyProjSpeedMult(relicIds = []) {
@@ -728,11 +851,50 @@ export function getRelicShrinkConfig(relicIds1 = [], relicIds2 = []) {
 
 export function getRelicCollisionImpulseMult(relicIds = []) {
   const p = countRelic(relicIds, 'pinball_frenzy');
-  return p > 0 ? Math.min(1.6, Math.pow(1.22, p)) : 1;
+  const g = countRelic(relicIds, 'heavy_gravity');
+  if (p <= 0 && g <= 0) return 1;
+  return Math.min(1.68, Math.pow(1.22, p) * Math.pow(1.12, g));
+}
+
+export function getRelicSpinMult(relicIds = []) {
+  const s = countRelic(relicIds, 'spin_overdrive');
+  return s > 0 ? Math.min(3.4, 1 + 1.2 * s) : 1;
+}
+
+export function getRelicProjBounceBonus(relicIds = []) {
+  return countRelic(relicIds, 'ricochet_barrage') * 2;
+}
+
+export function getRelicProjBounceDmgRatio(relicIds = []) {
+  return Math.min(0.36, countRelic(relicIds, 'ricochet_barrage') * 0.18);
 }
 
 export function hasSplitShotRelic(relicIds = []) {
   return countRelic(relicIds, 'split_shot') > 0;
+}
+
+export function hasTwinCastRelic(relicIds = []) {
+  return countRelic(relicIds, 'twin_cast') > 0;
+}
+
+export function hasFissionPactRelic(relicIds = []) {
+  return countRelic(relicIds, 'fission_pact') > 0;
+}
+
+export function hasCenterMonolithRelic(relicIds1 = [], relicIds2 = []) {
+  return countRelic(relicIds1, 'center_monolith') + countRelic(relicIds2, 'center_monolith') > 0;
+}
+
+export function hasCornerPortalsRelic(relicIds1 = [], relicIds2 = []) {
+  return countRelic(relicIds1, 'corner_portals') + countRelic(relicIds2, 'corner_portals') > 0;
+}
+
+export function hasHeavyGravityRelic(relicIds1 = [], relicIds2 = []) {
+  return countRelic(relicIds1, 'heavy_gravity') + countRelic(relicIds2, 'heavy_gravity') > 0;
+}
+
+export function hasGlassArenaRelic(relicIds1 = [], relicIds2 = []) {
+  return countRelic(relicIds1, 'glass_arena') + countRelic(relicIds2, 'glass_arena') > 0;
 }
 
 export function applyRelicsOnInit(sim, ball, relicIds = []) {
@@ -753,6 +915,11 @@ export function applyRelicsOnInit(sim, ball, relicIds = []) {
     blizzardCd: 3.5,
     echoCd: 4.2,
     gravityCd: 2.6,
+    swapCd: 6.5,
+    reflectCd: 3.6,
+    reflectTimer: 0,
+    hitCounter: 0,
+    lifestealCarry: 0,
     parryCd: 0,
     projCount: 0,
     ricochetStacks: 0,
@@ -779,25 +946,32 @@ export function applyRelicsOnInit(sim, ball, relicIds = []) {
   const gyro = countRelic(relicIds, 'gyro_stabilizer');
   const goldMagnet = countRelic(relicIds, 'golden_magnet');
   const twinSpark = countRelic(relicIds, 'twin_spark');
-  if (overclock > 0 || gyro > 0 || goldMagnet > 0 || twinSpark > 0) {
+  const twinCast = countRelic(relicIds, 'twin_cast');
+  if (overclock > 0 || gyro > 0 || goldMagnet > 0 || twinSpark > 0 || twinCast > 0) {
     ball.rateMult =
       (ball.rateMult || 1) *
       Math.pow(1.25, overclock) *
       Math.pow(1.1, gyro) *
       Math.pow(1.1, goldMagnet) *
-      Math.pow(1.1, twinSpark);
+      Math.pow(1.1, twinSpark) *
+      Math.pow(0.6, twinCast);
   }
 
   const turbo = countRelic(relicIds, 'turbo_boost');
   const feather = countRelic(relicIds, 'featherweight_dash');
   const siphon = countRelic(relicIds, 'siphon_surge');
+  const berserk = countRelic(relicIds, 'berserk_shrink');
   const speedMult =
     Math.pow(1.18, turbo) *
     Math.pow(1.14, gyro) *
     Math.pow(1.15, feather) *
-    Math.pow(1.06, siphon);
+    Math.pow(1.06, siphon) *
+    Math.pow(1.22, berserk);
   if (speedMult > 1.001) {
-    ball.customSpeedCap = Math.max(ball.customSpeedCap || 720, 720 + turbo * 100 + feather * 55 + gyro * 35);
+    ball.customSpeedCap = Math.max(
+      ball.customSpeedCap || 720,
+      720 + turbo * 100 + feather * 55 + gyro * 35 + berserk * 85
+    );
     sim.scaleBallSpeed(ball, speedMult);
   }
 }
@@ -996,6 +1170,59 @@ export function applyRelicsOnUpdate(sim, ball, dt, relicIds = []) {
       );
     }
   }
+
+  // Blood Tax: continuous non-lethal self-burn (paired with +25% lifesteal on dealDamage)
+  const vampPactCount = countRelic(relicIds, 'vampiric_pact');
+  if (vampPactCount > 0 && ball.hp > 1) {
+    sim.applySelfBurn(ball, 1.5 * vampPactCount * dt);
+  }
+
+  // Reflector Rim: periodic 1.1s reflective barrier against enemy projectiles
+  const mirrorCount = countRelic(relicIds, 'mirror_shield');
+  if (mirrorCount > 0) {
+    if (rs.reflectTimer > 0) {
+      rs.reflectTimer = Math.max(0, rs.reflectTimer - dt);
+      ball.relicReflectTimer = rs.reflectTimer;
+    } else {
+      ball.relicReflectTimer = 0;
+      rs.reflectCd -= dt;
+      if (rs.reflectCd <= 0) {
+        rs.reflectCd = 5.0;
+        rs.reflectTimer = 1.1 + (mirrorCount - 1) * 0.35;
+        ball.relicReflectTimer = rs.reflectTimer;
+        sim.emitText(ball.x, ball.y - ball.radius - 10, 'REFLECTOR!', '#e2e8f0');
+        sim.addParticleBurst(ball.x, ball.y, '#e2e8f0', 6);
+      }
+    }
+  }
+
+  // Phase Swap: every 6.5s swap positions & velocities with closest opponent
+  const swapCount = countRelic(relicIds, 'swap_curse');
+  if (swapCount > 0) {
+    rs.swapCd -= dt;
+    if (rs.swapCd <= 0) {
+      rs.swapCd = Math.max(4.2, 6.5 - (swapCount - 1) * 0.9);
+      const enemy = sim.getClosestEnemy(ball);
+      if (enemy && enemy.phaseTimer <= 0) {
+        const bx = ball.x;
+        const by = ball.y;
+        const bvx = ball.vx;
+        const bvy = ball.vy;
+        ball.x = enemy.x;
+        ball.y = enemy.y;
+        ball.vx = enemy.vx;
+        ball.vy = enemy.vy;
+        enemy.x = bx;
+        enemy.y = by;
+        enemy.vx = bvx;
+        enemy.vy = bvy;
+        sim.clampAllBallsToBounds();
+        sim.addParticleBurst(ball.x, ball.y, '#f472b6', 10);
+        sim.addParticleBurst(enemy.x, enemy.y, '#38bdf8', 10);
+        sim.emitText(ball.x, ball.y - ball.radius - 12, 'SWAP!', '#f472b6');
+      }
+    }
+  }
 }
 
 export function applyRelicsOnWallHit(sim, ball, relicIds = [], enemyRelicIds = []) {
@@ -1005,6 +1232,16 @@ export function applyRelicsOnWallHit(sim, ball, relicIds = [], enemyRelicIds = [
     const enemyOwner = ball.owner === 1 ? 2 : 1;
     sim.dealDamage(ball, 1.5 * hexCount, enemyOwner, 'relic_hex', ball.ballId);
     sim.emitText(ball.x, ball.y - ball.radius - 8, 'HEX!', '#e879f9');
+  }
+
+  // Shatter Walls: symmetrical arena-wide hyper-elastic bounce surge for BOTH teams
+  if (hasGlassArenaRelic(relicIds, enemyRelicIds) && ball.hp > 0) {
+    if (!(ball._glassSpeedTimer > 0)) {
+      sim.scaleBallSpeed(ball, 1.15);
+    }
+    ball._glassSpeedTimer = 1.0;
+    ball._glassEmpowerTimer = 1.2;
+    sim.addParticleBurst(ball.x, ball.y, '#67e8f9', 5);
   }
 
   if (!ball._relicState || !relicIds || relicIds.length === 0) return;
@@ -1121,6 +1358,121 @@ export function applyRelicsOnBallHit(sim, ball, enemy, relicIds = []) {
     ball._relicState.siphonCd = 1.5;
     sim.healBall(ball, 2 * siphonCount);
   }
+  // Gyro Overdrive: bonus clash damage scaling with current spin speed
+  const spinCount = countRelic(relicIds, 'spin_overdrive');
+  if (spinCount > 0 && enemy.hp > 0) {
+    const absW = Math.abs(ball.angularVel || 0);
+    if (absW >= 1.2) {
+      const spinBonus = Math.min(5, Math.max(1, Math.round(absW * 0.45))) * spinCount;
+      sim.dealDamage(enemy, spinBonus, ball.owner, 'relic_spin', ball.ballId);
+      sim.emitText(enemy.x, enemy.y - enemy.radius - 12, `SPIN +${spinBonus}!`, '#38bdf8');
+    }
+  }
+}
+
+export function getRelicCritMult(sim, sourceBall, target, relicIds = [], reason = 'hit') {
+  if (reason === 'relic_thorns' || reason === 'relic_hex' || reason === 'poison' || reason === 'suddendeath') return 1;
+  let mult = 1;
+  // Shatter Walls wall-bounce empower (+25% next hit within 1.2s, symmetrical for both teams)
+  if (sourceBall && sourceBall._glassEmpowerTimer > 0) {
+    sourceBall._glassEmpowerTimer = 0;
+    mult *= 1.25;
+  }
+  if (!relicIds || relicIds.length === 0) return mult;
+  // Loaded 5th: every 5th damage instance is a 1.85x CRIT
+  const critCount = countRelic(relicIds, 'overcharge_crit');
+  if (critCount > 0 && sourceBall && sourceBall._relicState) {
+    sourceBall._relicState.hitCounter = (sourceBall._relicState.hitCounter || 0) + 1;
+    if (sourceBall._relicState.hitCounter % 5 === 0) {
+      mult *= 1 + 0.85 * critCount;
+      if (target) {
+        sim.emitText(target.x, target.y - target.radius - 16, 'CRIT!', '#fde047');
+        sim.addParticleBurst(target.x, target.y, '#fde047', 10);
+        const dx = target.x - sourceBall.x;
+        const dy = target.y - sourceBall.y;
+        const d = Math.hypot(dx, dy) || 1;
+        target.vx += (dx / d) * 140;
+        target.vy += (dy / d) * 140;
+      }
+    }
+  }
+  return mult;
+}
+
+export function applyRelicsOnDealDamage(sim, target, dmg, sourceOwner, sourceRelics = [], reason = 'hit', sourceBall = null) {
+  if (!sourceRelics || sourceRelics.length === 0 || !(dmg > 0) || target.owner === sourceOwner) return;
+
+  // Balloon Curse: hitting enemy inflates their radius (+4.5% per hit up to 1.75x base radius)
+  const inflateCount = countRelic(sourceRelics, 'inflator_curse');
+  if (inflateCount > 0 && target.hp > 0) {
+    const lastT = target._lastInflateTime ?? -9;
+    if (sim.roundTime - lastT >= 0.22) {
+      target._lastInflateTime = sim.roundTime;
+      const baseR = target._baseRadius || target._defRadius || 50;
+      const capR = Math.min(92, Math.round(baseR * 1.75));
+      if (target.radius < capR) {
+        const nextR = Math.min(capR, Math.round((target.radius * (1 + 0.045 * inflateCount) + 0.6) * 10) / 10);
+        if (nextR > target.radius) {
+          target.radius = nextR;
+          sim.clampAllBallsToBounds();
+          sim.emitText(target.x, target.y - target.radius - 10, 'INFLATE!', '#fb7185');
+        }
+      }
+    }
+  }
+
+  // Blood Tax: +25% lifesteal on all damage dealt
+  const vampPactCount = countRelic(sourceRelics, 'vampiric_pact');
+  if (vampPactCount > 0 && reason !== 'relic_hex') {
+    const healer =
+      (sourceBall && sourceBall.hp > 0 ? sourceBall : null) ||
+      sim.balls.find((b) => b.owner === sourceOwner && b.hp > 0);
+    if (healer && healer._relicState) {
+      const rawHeal = dmg * 0.25 * vampPactCount + (healer._relicState.lifestealCarry || 0);
+      const whole = Math.floor(rawHeal);
+      healer._relicState.lifestealCarry = rawHeal - whole;
+      if (whole > 0) sim.healBall(healer, whole);
+    }
+  }
+}
+
+export function applyRelicsOnEnemyDeath(sim, deadBall, killerOwner, killerRelics = []) {
+  if (!killerRelics || killerRelics.length === 0 || !deadBall || deadBall.owner === killerOwner) return;
+  // Fission Pact: defeated non-split enemy ball splits into 2 smaller mini-balls (38% HP each)
+  const fissionCount = countRelic(killerRelics, 'fission_pact');
+  if (fissionCount > 0 && !deadBall._fissionChild && !deadBall.isSplitChild) {
+    const childR = Math.max(22, Math.round(deadBall.radius * 0.72));
+    const childHp = Math.max(12, Math.round(deadBall.maxHp * 0.38));
+    const childMass = Math.max(0.45, (deadBall.mass || 1) * 0.65);
+    const baseAng = Math.atan2(deadBall.vy || 0, deadBall.vx || 1);
+    const baseSp = Math.max(260, deadBall.baseSpeed || 320);
+    const b = sim.bounds;
+    for (let k = 0; k < 2; k++) {
+      const dir = k === 0 ? 1 : -1;
+      const ang = baseAng + dir * (Math.PI * 0.45);
+      const nx = Math.max(b.left + childR + 6, Math.min(b.right - childR - 6, deadBall.x + Math.cos(ang) * (childR * 0.75)));
+      const ny = Math.max(b.top + childR + 6, Math.min(b.bottom - childR - 6, deadBall.y + Math.sin(ang) * (childR * 0.75)));
+      const child = sim.spawnSplitBall({
+        owner: deadBall.owner,
+        slotIndex: deadBall.slotIndex ?? 0,
+        ballId: deadBall.ballId,
+        x: nx,
+        y: ny,
+        vx: Math.cos(ang) * baseSp,
+        vy: Math.sin(ang) * baseSp,
+        hp: childHp,
+        radius: childR,
+        mass: childMass,
+        baseSpeed: baseSp,
+        generation: (deadBall.generation || 0) + 1,
+      });
+      if (child) {
+        child._fissionChild = true;
+      }
+    }
+    sim.emitText(deadBall.x, deadBall.y - deadBall.radius - 14, 'FISSION ×2!', '#2dd4bf');
+    sim.addParticleBurst(deadBall.x, deadBall.y, '#2dd4bf', 14);
+  }
 }
 
 export function applyRelicsOnDamagePrevent(sim, ball, amount, relicIds = [], reason = 'hit') {
@@ -1164,6 +1516,15 @@ export function applyRelicsOnDamagePrevent(sim, ball, amount, relicIds = [], rea
 export function applyRelicsOnTakeDamage(sim, ball, dmg, sourceOwner, relicIds = [], reason = 'hit') {
   if (!relicIds || relicIds.length === 0 || sourceOwner === ball.owner || reason === 'relic_thorns' || reason === 'relic_parry' || reason === 'relic_nova' || reason === 'relic_hex') return;
   const rs = ball._relicState;
+
+  // Tiny Titan: taking damage shrinks you slightly further down to 0.55x default radius
+  const berserkCount = countRelic(relicIds, 'berserk_shrink');
+  if (berserkCount > 0 && ball.hp > 0) {
+    const minR = Math.max(18, Math.round((ball._defRadius || 50) * 0.55));
+    if (ball.radius > minR) {
+      ball.radius = Math.max(minR, Math.round(ball.radius * 0.97 * 10) / 10);
+    }
+  }
 
   const thornsCount = countRelic(relicIds, 'thorns_shell');
   if (thornsCount > 0 && dmg >= 2) {

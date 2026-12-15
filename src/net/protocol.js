@@ -95,6 +95,7 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       poisonTimer: b.poisonTimer,
       dashTimer: b.dashTimer,
       hookSpinTimer: b.hookSpinTimer,
+      relicReflectTimer: b.relicReflectTimer || 0,
       tail: b.tail && b.tail.length ? b.tail.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), r: s.r })) : [],
       state: {
         stage: b.state?.stage,
@@ -155,6 +156,7 @@ export function encodeSnapshot(sim, pendingEvents = [], fxWatermark = { lastId: 
       horizontal: h.horizontal,
       angle: h.angle,
       facing: h.facing,
+      flashTimer: h.flashTimer,
       ttl: h.ttl,
     })),
     projectiles: sim.projectiles.map((p) => ({

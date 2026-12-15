@@ -6,9 +6,11 @@ import {
   MAX_ACCUM_DT,
   MODES,
   PHASES,
+  RARITY_META,
   SUDDEN_DEATH_START_SEC,
 } from '../sim/constants.js';
 import { BALL_DEFS, getBallDef } from '../sim/balls.js';
+import { BALL_TYPE_LIST, BALL_TYPE_META, getBallTypeMeta } from '../sim/ballTypes.js';
 import { ArenaSimulation } from '../sim/physics.js';
 import { chooseBotAimAngle, chooseBotBall, drawRandomBallChoices } from '../sim/ai.js';
 import { renderBallPreview } from '../render/ballArt.js';
@@ -144,6 +146,8 @@ const ui = {
   relicDraftChoices: [],
   relicRerollsLeft: FREE_REROLLS_PER_ROUND,
   dexRarity: 'ALL',
+  dexType: 'ALL',
+  dexSort: 'default',
   dexLock: 'ALL',
   dexQuery: '',
   rdexCat: 'ALL',
@@ -380,8 +384,9 @@ function renderMiniBallGrid(container, selectedId, onPick, opts = {}) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `mini-ball-btn${def.id === selectedId ? ' is-selected' : ''}${locked ? ' is-locked' : ''}${readOnly ? ' is-readonly' : ''}`;
+    const typeMeta = getBallTypeMeta(def.type);
     btn.dataset.ballId = def.id;
-    btn.dataset.search = `${def.id} ${def.name} ${def.rarity} ${def.archetype} ${def.quote}`.toLowerCase();
+    btn.dataset.search = `${def.id} ${def.name} ${def.rarity} ${def.type || ''} ${typeMeta.label} ${def.archetype} ${def.quote}`.toLowerCase();
 
     const c = document.createElement('canvas');
     c.width = 48;
@@ -2305,7 +2310,33 @@ function loop(nowMs) {
 }
 
 /* ==================== BALL DEX ==================== */
+function renderDexTypeChips() {
+  const row = $('dex-type-chips');
+  if (!row || row.children.length > 0) return;
+  const counts = {};
+  for (const b of BALL_DEFS) {
+    const t = b.type || 'Kinetic';
+    counts[t] = (counts[t] || 0) + 1;
+  }
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button';
+  allBtn.className = `chip${ui.dexType === 'ALL' ? ' is-active' : ''}`;
+  allBtn.dataset.type = 'ALL';
+  allBtn.textContent = `All Types (${BALL_DEFS.length})`;
+  row.appendChild(allBtn);
+
+  for (const tm of BALL_TYPE_LIST) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `chip${ui.dexType === tm.id ? ' is-active' : ''}`;
+    btn.dataset.type = tm.id;
+    btn.textContent = `${tm.icon} ${tm.label} (${counts[tm.id] || 0})`;
+    row.appendChild(btn);
+  }
+}
+
 function renderDexGrid() {
+  renderDexTypeChips();
   const grid = $('dex-grid');
   grid.innerHTML = '';
   const unlockedSet = new Set(getUnlockedBallIds(profile));
@@ -2315,28 +2346,63 @@ function renderDexGrid() {
   if ($('dex-sparks-pill')) {
     $('dex-sparks-pill').textContent = `✨ ${profile.sparks}`;
   }
+  document.querySelectorAll('#dex-type-chips .chip').forEach((c) => {
+    c.classList.toggle('is-active', c.dataset.type === ui.dexType);
+  });
 
   const q = ui.dexQuery.trim().toLowerCase();
   const filtered = BALL_DEFS.filter((b) => {
     if (ui.dexRarity !== 'ALL' && b.rarity !== ui.dexRarity) return false;
+    if (ui.dexType !== 'ALL' && (b.type || 'Kinetic') !== ui.dexType) return false;
     if (ui.dexLock === 'UNLOCKED' && !unlockedSet.has(b.id)) return false;
     if (ui.dexLock === 'LOCKED' && unlockedSet.has(b.id)) return false;
     if (!q) return true;
+    const tLabel = getBallTypeMeta(b.type).label.toLowerCase();
     return (
       b.name.toLowerCase().includes(q) ||
       b.quote.toLowerCase().includes(q) ||
       b.details.toLowerCase().includes(q) ||
-      b.archetype.toLowerCase().includes(q)
+      b.archetype.toLowerCase().includes(q) ||
+      tLabel.includes(q) ||
+      (b.type || '').toLowerCase().includes(q)
     );
   });
+
+  if (ui.dexSort === 'type') {
+    filtered.sort((a, b) => {
+      const ta = getBallTypeMeta(a.type).order;
+      const tb = getBallTypeMeta(b.type).order;
+      if (ta !== tb) return ta - tb;
+      const ra = RARITY_META[b.rarity]?.order || 0;
+      const rb = RARITY_META[a.rarity]?.order || 0;
+      if (ra !== rb) return ra - rb;
+      return a.name.localeCompare(b.name);
+    });
+  } else if (ui.dexSort === 'rarity') {
+    filtered.sort((a, b) => {
+      const ra = RARITY_META[b.rarity]?.order || 0;
+      const rb = RARITY_META[a.rarity]?.order || 0;
+      return ra - rb || a.name.localeCompare(b.name);
+    });
+  } else if (ui.dexSort === 'name') {
+    filtered.sort((a, b) => a.name.localeCompare(b.name));
+  } else if (ui.dexSort === 'unlocked') {
+    filtered.sort((a, b) => {
+      const ua = unlockedSet.has(a.id) ? 0 : 1;
+      const ub = unlockedSet.has(b.id) ? 0 : 1;
+      return ua - ub || a.name.localeCompare(b.name);
+    });
+  }
 
   for (const def of filtered) {
     const owned = unlockedSet.has(def.id);
     const unlockCost = getBallUnlockCost(def);
     const mastery = getBallMasteryInfo(profile, def.id);
+    const typeMeta = getBallTypeMeta(def.type);
     const card = document.createElement('article');
     card.className = `dex-card${owned ? '' : ' is-locked'}`;
     card.dataset.ballId = def.id;
+    card.dataset.ballType = typeMeta.id;
 
     const top = document.createElement('div');
     top.className = 'dex-card-top';
@@ -2352,13 +2418,17 @@ function renderDexGrid() {
       mastery.level > 0
         ? `<span class="mastery-pill" style="border-color:${mastery.color}; color:${mastery.color};">Lv.${mastery.level} ${mastery.label}</span>`
         : '';
+    const typeBadge = `<span class="type-pill" style="--t-color:${typeMeta.color}; --t-bg:${typeMeta.bg}; --t-border:${typeMeta.border};">${typeMeta.icon} ${typeMeta.label}</span>`;
     const meta = document.createElement('div');
     meta.innerHTML = `
       <h3>${def.name}</h3>
-      <span class="rarity-pill r-${def.rarity}">${def.rarity}</span>
-      <span class="muted" style="font-size:0.75rem; margin-left:6px;">${def.hp} HP</span>
-      ${lockBadge}
-      ${masteryBadge}
+      <div class="dex-meta-pills">
+        <span class="rarity-pill r-${def.rarity}">${def.rarity}</span>
+        ${typeBadge}
+        <span class="muted" style="font-size:0.75rem;">${def.hp} HP</span>
+        ${lockBadge}
+        ${masteryBadge}
+      </div>
     `;
     top.append(c, meta);
 
@@ -3500,6 +3570,16 @@ function bindEvents() {
     document.querySelectorAll('#dex-rarity-chips .chip').forEach((c) => c.classList.remove('is-active'));
     chip.classList.add('is-active');
     ui.dexRarity = chip.dataset.rarity;
+    renderDexGrid();
+  });
+  $('dex-type-chips')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    ui.dexType = chip.dataset.type || 'ALL';
+    renderDexGrid();
+  });
+  $('dex-sort')?.addEventListener('change', (e) => {
+    ui.dexSort = e.target.value || 'default';
     renderDexGrid();
   });
   $('dex-lock-chips')?.addEventListener('click', (e) => {

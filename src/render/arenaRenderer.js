@@ -415,6 +415,52 @@ function drawHazard(ctx, h, bounds, time) {
       break;
     }
 
+    case 'center_monolith': {
+      const r = h.radius || 78;
+      // Ground shadow
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+      ctx.beginPath();
+      ctx.arc(h.x, h.y + 6, r + 3, 0, Math.PI * 2);
+      ctx.fill();
+      // Carved obsidian / basalt gradient
+      const mg = ctx.createRadialGradient(h.x - r * 0.28, h.y - r * 0.28, r * 0.08, h.x, h.y, r);
+      mg.addColorStop(0, '#64748b');
+      mg.addColorStop(0.55, '#334155');
+      mg.addColorStop(1, '#0f172a');
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      // Concentric engraved rings & runic star
+      ctx.strokeStyle = h.flashTimer > 0 ? '#f8fafc' : '#94a3b8';
+      ctx.lineWidth = h.flashTimer > 0 ? 5 : 3.5;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, r * 0.68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 + time * 0.0003;
+        const px = h.x + Math.cos(a) * r * 0.42;
+        const py = h.y + Math.sin(a) * r * 0.42;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = h.flashTimer > 0 ? '#38bdf8' : 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      if (h.flashTimer > 0) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.28)';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
     case 'pinball_bumper': {
       ctx.fillStyle = '#be185d';
       ctx.strokeStyle = '#fef08a';
@@ -2123,6 +2169,21 @@ export function renderArena(ctx, sim, uiState = {}) {
       ctx.beginPath();
       ctx.arc(ball.x, ball.y, extMaxR + 9, ball.shieldAngle - ball.shieldHalfWidth, ball.shieldAngle + ball.shieldHalfWidth);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // Reflector Rim (mirror_shield) pulsing silver reflective aura
+    if (ball.relicReflectTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([9, 5]);
+      ctx.shadowColor = '#e2e8f0';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, extMaxR + 10, time * 0.005, time * 0.005 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 

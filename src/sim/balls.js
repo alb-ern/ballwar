@@ -4,6 +4,7 @@
  * (Verity 5/10/40, Cell 5, Fibonacci 1->1->2->3->5->8...).
  */
 import { applyPolyShapes } from './shapes.js';
+import { applyBallTypes } from './ballTypes.js';
 
 export const BALL_DEFS = [
   {
@@ -2455,6 +2456,7 @@ export const BALL_DEFS = [
 ];
 
 applyPolyShapes(BALL_DEFS);
+applyBallTypes(BALL_DEFS);
 
 export const BALL_MAP = Object.freeze(
   Object.fromEntries(BALL_DEFS.map((b) => [b.id, b]))

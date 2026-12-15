@@ -1,4 +1,6 @@
 import { BALL_DEFS } from '../src/sim/balls.js';
+import { BALL_TYPE_META } from '../src/sim/ballTypes.js';
+import { MOVEMENT_PROFILES } from '../src/sim/movement.js';
 import { ABILITY_HANDLERS } from '../src/sim/abilities.js';
 import {
   ARENA_SIZE,
@@ -636,7 +638,7 @@ test('Progression awards Sparks, Mastery Lv 1-5, Bounties, Armory unlocks, miles
 });
 
 test('Gauntlet Tower 10 floors & Run Relics trigger in GAUNTLET mode and stay inactive in BOT/ONLINE modes', () => {
-  assert(GAUNTLET_FLOORS.length === 10 && GAUNTLET_RELICS.length === 36, 'Expected 10 floors & 36 relics');
+  assert(GAUNTLET_FLOORS.length === 10 && GAUNTLET_RELICS.length === 50, 'Expected 10 floors & 50 relics');
   const f10 = getGauntletFloor(10);
   assert(f10.teamSize === 2 && f10.bossTeam.length === 2, 'Floor 10 must be a 2v2 Final Boss arena');
   const picks = drawRelicChoices(['vampiric_walls'], 3, createSeededRng(99));
@@ -883,8 +885,8 @@ test('Gauntlet Towers (Citadel & Abyssal Void Spire) and 5 escalating Challenge 
   );
 });
 
-test('36 Run Relics, Relic unlocking (Starter 8 -> Pods / Direct / Boss Drops), filtered draft & Floor 1 easing', () => {
-  assert(GAUNTLET_RELICS.length === 36, `Expected 36 GAUNTLET_RELICS (got ${GAUNTLET_RELICS.length})`);
+test('50 Run Relics, Relic unlocking (Starter 8 -> Pods / Direct / Boss Drops), filtered draft & Floor 1 easing', () => {
+  assert(GAUNTLET_RELICS.length === 50, `Expected 50 GAUNTLET_RELICS (got ${GAUNTLET_RELICS.length})`);
   assert(STARTER_RELIC_IDS.length === 8, `Expected 8 STARTER_RELIC_IDS (got ${STARTER_RELIC_IDS.length})`);
 
   // Floor 1 of both towers is softened for 0-relic opener
@@ -979,8 +981,8 @@ test('36 Run Relics, Relic unlocking (Starter 8 -> Pods / Direct / Boss Drops), 
   );
 });
 
-test('36 modifiers across 7 categories, eased challenges', () => {
-  assert(GAUNTLET_RELICS.length === 36, `Expected 36 modifiers, got ${GAUNTLET_RELICS.length}`);
+test('50 modifiers across 7 categories, eased challenges', () => {
+  assert(GAUNTLET_RELICS.length === 50, `Expected 50 modifiers, got ${GAUNTLET_RELICS.length}`);
   const cats = new Set(GAUNTLET_RELICS.map((r) => r.category));
   assert(cats.size === 7, `Expected 7 modifier categories, got ${[...cats].join(',')}`);
   for (const id of ['titan_growth', 'homing_ricochet', 'sudden_crush', 'split_shot', 'execute_protocol']) {
@@ -1236,6 +1238,221 @@ test('Alchemist Ball ignores fromRelic spawns and caps total transmute healing a
     alch.state.healedTotal === 28,
     `Alchemist total transmute heal must cap at 28 HP, got ${alch.state.healedTotal}`
   );
+});
+
+test('Rigid-body wall collisions induce angular momentum on custom shapes and preserve >=0.75x speed', () => {
+  for (const id of ['dice', 'chile', 'knight', 'hammer']) {
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5101 });
+    sim.startMatch({ skipDraft: true });
+    sim.setupAimPhase(id, 'verity');
+    sim.launchRound(0.42, Math.PI);
+    const ball = sim.balls[0];
+    const opp = sim.balls[1];
+    opp.x = 120;
+    opp.y = 120;
+    opp.vx = 0;
+    opp.vy = 0;
+    ball.angle = 0.55;
+    ball.angularVel = 0;
+    ball.x = 540;
+    ball.y = 300;
+    ball.vx = 360;
+    ball.vy = 140;
+    const preSpeed = Math.hypot(ball.vx, ball.vy);
+    let sawWall = false;
+    let maxAbsW = 0;
+    let minPostRatio = 99;
+    for (let t = 0; t < 30; t++) {
+      const prevHits = sim.roundStats.wallHits[1];
+      const spBefore = Math.hypot(ball.vx, ball.vy);
+      sim.step(FIXED_DT);
+      maxAbsW = Math.max(maxAbsW, Math.abs(ball.angularVel || 0));
+      if (sim.roundStats.wallHits[1] > prevHits) {
+        sawWall = true;
+        const spAfter = Math.hypot(ball.vx, ball.vy);
+        minPostRatio = Math.min(minPostRatio, spAfter / Math.max(1, spBefore));
+      }
+      assert(Number.isFinite(ball.x) && Number.isFinite(ball.y) && Number.isFinite(ball.angularVel), `NaN on ${id}`);
+    }
+    assert(sawWall, `${id} should hit the right wall`);
+    assert(maxAbsW > 0.4, `${id} wall hit must induce angular momentum (got max |w|=${maxAbsW.toFixed(3)})`);
+    assert(
+      minPostRatio >= 0.74,
+      `${id} post-wall speed ratio must stay >=0.75x original (got ${minPostRatio.toFixed(3)}, pre=${preSpeed.toFixed(1)})`
+    );
+  }
+});
+
+test('Swinging weapon helpers (Axe, Hypergamy) apply blended dislocation & soft shove while touching', () => {
+  for (const id of ['axe', 'hypergamy']) {
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5201 });
+    sim.startMatch({ skipDraft: true });
+    sim.setupAimPhase(id, 'dice');
+    sim.launchRound(0, Math.PI);
+    const wielder = sim.balls[0];
+    const target = sim.balls[1];
+    wielder.x = 240;
+    wielder.y = 300;
+    wielder.vx = 0;
+    wielder.vy = 0;
+    const weapon = sim.helpers.find((h) => h.parentId === wielder.id);
+    assert(weapon, `${id} must spawn an orbiting weapon helper`);
+    // Place target directly in path of weapon tip
+    weapon.orbitAngle = 0;
+    target.x = wielder.x + weapon.orbitRadius;
+    target.y = wielder.y;
+    target.vx = 0;
+    target.vy = 0;
+    target.angularVel = 0;
+    const startX = target.x;
+    const startY = target.y;
+    sim.step(FIXED_DT);
+    const disp1 = Math.hypot(target.x - startX, target.y - startY);
+    const spd1 = Math.hypot(target.vx, target.vy);
+    assert(disp1 > 4, `${id} hit must physically dislocate target (disp=${disp1.toFixed(2)})`);
+    assert(spd1 > 80, `${id} hit must impart blended momentum (spd=${spd1.toFixed(1)})`);
+    assert(Math.abs(target.angularVel) > 0.5, `${id} hit must kick angular velocity on shaped target`);
+    // Keep target touching for 3 more ticks to verify continuous shove stays finite & in bounds
+    for (let k = 0; k < 3; k++) sim.step(FIXED_DT);
+    assert(Number.isFinite(target.x) && Number.isFinite(target.y), `${id} dislocation must remain finite`);
+  }
+});
+
+test('All 16 personality-driven non-homing movement patterns simulate cleanly & express distinct trajectories', () => {
+  const moveIds = Object.keys(MOVEMENT_PROFILES);
+  assert(moveIds.length === 16, `Expected 16 personality movement profiles (got ${moveIds.length})`);
+  for (let i = 0; i < moveIds.length; i++) {
+    const id = moveIds[i];
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5300 + i });
+    sim.startMatch({ skipDraft: true });
+    sim.setupAimPhase(id, 'verity');
+    sim.balls[0].hp = sim.balls[0].maxHp = 500;
+    sim.balls[1].hp = sim.balls[1].maxHp = 500;
+    sim.launchRound(0.25, Math.PI - 0.25);
+    const b = sim.balls[0];
+    let headingDelta = 0;
+    let prevAng = Math.atan2(b.vy, b.vx);
+    for (let t = 0; t < 60 * 12 && sim.phase === PHASES.FIGHT; t++) {
+      sim.step(FIXED_DT);
+      assert(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.vx) && Number.isFinite(b.vy), `NaN in ${id}`);
+      const curAng = Math.atan2(b.vy, b.vx);
+      let d = Math.abs(curAng - prevAng);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      headingDelta += d;
+      prevAng = curAng;
+    }
+    assert(headingDelta > 0.5, `${id} personality movement should traverse dynamically (delta=${headingDelta.toFixed(2)})`);
+  }
+});
+
+test('14 new Run Modifiers (Fission Pact, Balloon Curse, Double Cast, Central Monolith & 10 companions) work cleanly', () => {
+  const newIds = [
+    'fission_pact', 'inflator_curse', 'twin_cast', 'center_monolith',
+    'spin_overdrive', 'corner_portals', 'berserk_shrink', 'ricochet_barrage',
+    'vampiric_pact', 'swap_curse', 'heavy_gravity', 'overcharge_crit',
+    'mirror_shield', 'glass_arena',
+  ];
+  for (const id of newIds) {
+    assert(GAUNTLET_RELICS.some((r) => r.id === id), `Missing new modifier ${id}`);
+  }
+
+  // 1. Fission Pact: 1.5x damage + splits defeated enemy into 2 smaller mini-balls (non-recursive)
+  {
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5401, teamRelics: { 1: ['fission_pact'], 2: [] } });
+    sim.startMatch({ mode: MODES.SANDBOX, hearts: 1, skipDraft: true, teamRelics: { 1: ['fission_pact'], 2: [] } });
+    sim.setupAimPhase('verity', 'apple');
+    sim.launchRound(0, Math.PI);
+    const foe = sim.balls.find((b) => b.owner === 2);
+    const origR = foe.radius;
+    const d1 = sim.dealDamage(foe, 10, 1, 'hit', 'verity');
+    assert(d1 >= 14, `Fission Pact should boost damage ~1.5x (got ${d1})`);
+    sim.dealDamage(foe, 500, 1, 'hit', 'verity');
+    const children = sim.balls.filter((b) => b.owner === 2 && b.hp > 0);
+    assert(children.length === 2, `Fission Pact must split defeated enemy into 2 mini-balls (got ${children.length})`);
+    assert(children.every((c) => c.radius < origR && c._fissionChild), 'Fission children must be smaller & tagged _fissionChild');
+    // Killing a fission child must NOT split again
+    sim.dealDamage(children[0], 500, 1, 'hit', 'verity');
+    const remaining = sim.balls.filter((b) => b.owner === 2 && b.hp > 0);
+    assert(remaining.length === 1, `Fission children must not split recursively (remaining=${remaining.length})`);
+  }
+
+  // 2. Balloon Curse (inflator_curse): hitting enemy inflates them
+  {
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5402, teamRelics: { 1: ['inflator_curse'], 2: [] } });
+    sim.startMatch({ mode: MODES.SANDBOX, hearts: 1, skipDraft: true, teamRelics: { 1: ['inflator_curse'], 2: [] } });
+    sim.setupAimPhase('verity', 'knight');
+    sim.launchRound(0, Math.PI);
+    const foe = sim.balls.find((b) => b.owner === 2);
+    const startR = foe.radius;
+    for (let k = 0; k < 5; k++) {
+      sim.roundTime += 0.3;
+      sim.dealDamage(foe, 3, 1, 'hit', 'verity');
+    }
+    assert(foe.radius > startR + 5, `Balloon Curse must inflate hit enemy (${startR} -> ${foe.radius})`);
+  }
+
+  // 3. Double Cast (twin_cast): rateMult x0.6 + casts twin projectile 10ms apart
+  {
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5403, teamRelics: { 1: ['twin_cast'], 2: [] } });
+    sim.startMatch({ mode: MODES.SANDBOX, hearts: 1, skipDraft: true, teamRelics: { 1: ['twin_cast'], 2: [] } });
+    sim.setupAimPhase('bow', 'verity');
+    sim.launchRound(0, Math.PI);
+    const baseSim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5403 });
+    baseSim.startMatch({ mode: MODES.SANDBOX, hearts: 1, skipDraft: true });
+    baseSim.setupAimPhase('bow', 'verity');
+    baseSim.launchRound(0, Math.PI);
+    const ratio = sim.balls[0].rateMult / baseSim.balls[0].rateMult;
+    assert(Math.abs(ratio - 0.6) < 0.01, `Double Cast must multiply rateMult by 0.6 (got ${ratio.toFixed(3)})`);
+    sim.addProjectile({ kind: 'arrow', owner: 1, x: 150, y: 300, vx: 400, vy: 0, radius: 6, dmg: 5, bouncesLeft: 0, ttl: 2, color: '#fff' });
+    assert(sim.projectiles.length === 1 && sim._delayedCasts.length === 1, 'Double Cast must queue 2nd cast at 10ms');
+    sim.step(FIXED_DT);
+    assert(sim.projectiles.length >= 2, `Double Cast must fire 2nd projectile after 10ms (got ${sim.projectiles.length})`);
+  }
+
+  // 4. Central Monolith (center_monolith): spawns centered obstacle, rebounds balls & shrinks safely in SD
+  {
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, suddenDeathStart: 4, seed: 5404, teamRelics: { 1: ['center_monolith'], 2: [] } });
+    sim.startMatch({ mode: MODES.SANDBOX, hearts: 1, suddenDeathStart: 4, skipDraft: true, teamRelics: { 1: ['center_monolith'], 2: [] } });
+    sim.setupAimPhase('chile', 'verity');
+    sim.launchRound(0, Math.PI);
+    const mono = sim.hazards.find((h) => h.kind === 'center_monolith');
+    assert(mono && mono.radius >= 70 && mono.x === ARENA_SIZE * 0.5, 'Central Monolith must spawn at arena center');
+    const origR = mono.radius;
+    for (let t = 0; t < 60 * 14 && sim.phase === PHASES.FIGHT; t++) sim.step(FIXED_DT);
+    const monoAfter = sim.hazards.find((h) => h.kind === 'center_monolith');
+    assert(!monoAfter || monoAfter.radius < origR, 'Central Monolith must shrink or shatter during late Sudden Death');
+  }
+
+  // 5. Smoke-test all 14 new modifiers in live fights without NaN/exceptions
+  for (let i = 0; i < newIds.length; i++) {
+    const id = newIds[i];
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 5500 + i, teamRelics: { 1: [id], 2: [] } });
+    sim.startMatch({ mode: MODES.SANDBOX, hearts: 1, skipDraft: true, teamRelics: { 1: [id], 2: [] } });
+    sim.setupAimPhase('bow', 'knight');
+    sim.launchRound(0.3, Math.PI - 0.3);
+    for (let t = 0; t < 60 * 8 && sim.phase === PHASES.FIGHT; t++) sim.step(FIXED_DT);
+    for (const b of sim.balls) {
+      assert(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.hp), `NaN under modifier ${id}`);
+    }
+  }
+});
+
+test('Visual Ball Type System classifies all 150 balls across 7–20 clean types', () => {
+  const typeKeys = Object.keys(BALL_TYPE_META);
+  assert(typeKeys.length >= 7 && typeKeys.length <= 20, `Expected 7–20 types, got ${typeKeys.length}`);
+  for (const def of BALL_DEFS) {
+    assert(def.type && BALL_TYPE_META[def.type], `Ball ${def.id} missing valid type (got ${def.type})`);
+  }
+  const byId = Object.fromEntries(BALL_DEFS.map((b) => [b.id, b.type]));
+  for (const c of ['israel', 'palestine', 'turkey', 'usa', 'china', 'russia', 'chile', 'germany']) {
+    assert(byId[c] === 'Countryball', `${c} must have type Countryball (got ${byId[c]})`);
+  }
+  for (const e of ['shackles', 'vampire', 'leech', 'necromancer']) {
+    assert(byId[e] === 'Evil', `${e} must have type Evil (got ${byId[e]})`);
+  }
+  for (const n of ['poisonspike', 'poisongas', 'snake', 'hive']) {
+    assert(byId[n] === 'Nature', `${n} must have type Nature (got ${byId[n]})`);
+  }
 });
 
 let spiderWins = 0;

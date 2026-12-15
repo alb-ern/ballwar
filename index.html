@@ -16,30 +16,32 @@
   <script type="importmap">
     {
       "imports": {
-        "./src/sim/constants.js": "./src/sim/constants.js?v=20261214c",
-        "./src/sim/shapes.js": "./src/sim/shapes.js?v=20261214c",
-        "./src/sim/balls.js": "./src/sim/balls.js?v=20261214c",
-        "./src/sim/physics.js": "./src/sim/physics.js?v=20261214c",
-        "./src/sim/ai.js": "./src/sim/ai.js?v=20261214c",
-        "./src/sim/abilities.js": "./src/sim/abilities.js?v=20261214c",
-        "./src/sim/abilitiesExtra.js": "./src/sim/abilitiesExtra.js?v=20261214c",
-        "./src/sim/abilitiesMeme.js": "./src/sim/abilitiesMeme.js?v=20261214c",
-        "./src/sim/abilitiesCountry.js": "./src/sim/abilitiesCountry.js?v=20261214c",
-        "./src/sim/balanceTuning.js": "./src/sim/balanceTuning.js?v=20261214c",
-        "./src/sim/progression.js": "./src/sim/progression.js?v=20261214c",
-        "./src/sim/gauntlet.js": "./src/sim/gauntlet.js?v=20261214c",
-        "./src/net/p2p.js": "./src/net/p2p.js?v=20261214c",
-        "./src/net/protocol.js": "./src/net/protocol.js?v=20261214c",
-        "./src/audio/soundEngine.js": "./src/audio/soundEngine.js?v=20261214c",
-        "./src/render/ballArt.js": "./src/render/ballArt.js?v=20261214c",
-        "./src/render/ballArtExtra.js": "./src/render/ballArtExtra.js?v=20261214c",
-        "./src/render/ballArtMeme.js": "./src/render/ballArtMeme.js?v=20261214c",
-        "./src/render/ballArtCountry.js": "./src/render/ballArtCountry.js?v=20261214c",
-        "./src/render/arenaRenderer.js": "./src/render/arenaRenderer.js?v=20261214c"
+        "./src/sim/constants.js": "./src/sim/constants.js?v=20261215a",
+        "./src/sim/shapes.js": "./src/sim/shapes.js?v=20261215a",
+        "./src/sim/ballTypes.js": "./src/sim/ballTypes.js?v=20261215a",
+        "./src/sim/movement.js": "./src/sim/movement.js?v=20261215a",
+        "./src/sim/balls.js": "./src/sim/balls.js?v=20261215a",
+        "./src/sim/physics.js": "./src/sim/physics.js?v=20261215a",
+        "./src/sim/ai.js": "./src/sim/ai.js?v=20261215a",
+        "./src/sim/abilities.js": "./src/sim/abilities.js?v=20261215a",
+        "./src/sim/abilitiesExtra.js": "./src/sim/abilitiesExtra.js?v=20261215a",
+        "./src/sim/abilitiesMeme.js": "./src/sim/abilitiesMeme.js?v=20261215a",
+        "./src/sim/abilitiesCountry.js": "./src/sim/abilitiesCountry.js?v=20261215a",
+        "./src/sim/balanceTuning.js": "./src/sim/balanceTuning.js?v=20261215a",
+        "./src/sim/progression.js": "./src/sim/progression.js?v=20261215a",
+        "./src/sim/gauntlet.js": "./src/sim/gauntlet.js?v=20261215a",
+        "./src/net/p2p.js": "./src/net/p2p.js?v=20261215a",
+        "./src/net/protocol.js": "./src/net/protocol.js?v=20261215a",
+        "./src/audio/soundEngine.js": "./src/audio/soundEngine.js?v=20261215a",
+        "./src/render/ballArt.js": "./src/render/ballArt.js?v=20261215a",
+        "./src/render/ballArtExtra.js": "./src/render/ballArtExtra.js?v=20261215a",
+        "./src/render/ballArtMeme.js": "./src/render/ballArtMeme.js?v=20261215a",
+        "./src/render/ballArtCountry.js": "./src/render/ballArtCountry.js?v=20261215a",
+        "./src/render/arenaRenderer.js": "./src/render/arenaRenderer.js?v=20261215a"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles/main.css?v=20261214c" />
+  <link rel="stylesheet" href="./styles/main.css?v=20261215a" />
 </head>
 <body>
   <div class="app-shell">
@@ -58,7 +60,7 @@
           <span id="topbar-bounty-dot" class="bounty-dot hidden" aria-label="Claimable Bounty"></span>
         </button>
         <button class="btn btn-ghost" id="btn-open-dex" type="button">Ball Dex (150)</button>
-        <button class="btn btn-ghost" id="btn-open-relic-dex" type="button">🔮 Relic Dex (36)</button>
+        <button class="btn btn-ghost" id="btn-open-relic-dex" type="button">🔮 Relic Dex (50)</button>
         <button class="btn btn-ghost" id="btn-toggle-timer" type="button" title="Toggle Draft Countdown">Timer: ON</button>
         <button class="btn btn-ghost" id="btn-toggle-mute" type="button" aria-label="Toggle Sound">SFX: ON</button>
         <button class="btn btn-secondary hidden" id="btn-back-lobby" type="button">Lobby</button>
@@ -528,9 +530,18 @@
             <button class="chip" data-lock="UNLOCKED" type="button">Unlocked</button>
             <button class="chip" data-lock="LOCKED" type="button">Locked</button>
           </div>
-          <input type="search" id="dex-search" class="search-input" placeholder="Search balls or abilities..." />
+          <select id="dex-sort" class="dex-sort-select" aria-label="Sort balls">
+            <option value="default">Sort: #1–150</option>
+            <option value="type">Sort: Type</option>
+            <option value="rarity">Sort: Rarity</option>
+            <option value="name">Sort: Name (A–Z)</option>
+            <option value="unlocked">Sort: Unlocked</option>
+          </select>
+          <input type="search" id="dex-search" class="search-input" placeholder="Search balls, types, or abilities..." />
         </div>
       </div>
+
+      <div class="chip-row dex-type-row" id="dex-type-chips" aria-label="Filter by ball type"></div>
 
       <div id="dex-grid" class="dex-grid"></div>
     </div>
@@ -541,8 +552,8 @@
     <div class="modal-card dex-modal">
       <div class="modal-head">
         <div>
-          <h2 id="rdex-title">Relic Dex — All 36 Run Modifiers</h2>
-          <p class="muted" id="rdex-subtitle">Unlocked 8 / 36 for VS Bot &amp; Gauntlet • All 36 free in Sandbox, Online PvP &amp; Local Pass &amp; Play!</p>
+          <h2 id="rdex-title">Relic Dex — All 50 Run Modifiers</h2>
+          <p class="muted" id="rdex-subtitle">Unlocked 8 / 50 for VS Bot &amp; Gauntlet • All 50 free in Sandbox, Online PvP &amp; Local Pass &amp; Play!</p>
         </div>
         <div class="dex-head-actions">
           <span class="dex-sparks-pill" id="rdex-sparks-pill">✨ 100</span>
@@ -553,7 +564,7 @@
 
       <div class="dex-filters">
         <div class="chip-row" id="rdex-cat-chips">
-          <button class="chip is-active" data-rdcat="ALL" type="button">All (36)</button>
+          <button class="chip is-active" data-rdcat="ALL" type="button">All (50)</button>
           <button class="chip" data-rdcat="Utility" type="button">Utility</button>
           <button class="chip" data-rdcat="Skill" type="button">Skill</button>
           <button class="chip" data-rdcat="Defense" type="button">Defense</button>
@@ -599,7 +610,7 @@
           Tower I: Meme Apex Citadel • Challenge Lv. 1 (Standard)
         </div>
         <div class="gauntlet-footer-actions">
-          <span class="muted" id="gauntlet-relics-owned" style="font-size:0.84rem;font-weight:700;white-space:nowrap;">Relics: 8 / 36</span>
+          <span class="muted" id="gauntlet-relics-owned" style="font-size:0.84rem;font-weight:700;white-space:nowrap;">Relics: 8 / 50</span>
           <button class="btn btn-gold btn-sm" id="btn-gauntlet-open-relics" type="button" style="white-space:nowrap;">🔮 Unlock Relics</button>
           <button class="btn btn-purple btn-lg" id="btn-launch-gauntlet" type="button" style="white-space:nowrap;">Begin Climb (Floor 1/10)</button>
         </div>
@@ -702,11 +713,11 @@
           <div>
             <span>Your Balance: <strong id="relics-sparks">✨ 100</strong></span>
             <span class="pill-sep">•</span>
-            <span>Modifiers: <strong id="relics-progress-label">8 / 36 Relics</strong></span>
+            <span>Modifiers: <strong id="relics-progress-label">8 / 50 Relics</strong></span>
           </div>
           <button class="btn btn-gold btn-sm" id="btn-open-relic-pod" type="button">🔮 Modifier Capsule (75 ✨)</button>
         </div>
-        <div class="xp-bar-track" style="height:10px;"><div class="xp-bar-fill" id="relics-progress-bar" style="width:22%"></div></div>
+        <div class="xp-bar-track" style="height:10px;"><div class="xp-bar-fill" id="relics-progress-bar" style="width:16%"></div></div>
         <div class="capsules-rarity-row" id="relics-rarity-breakdown" style="margin-top:8px;"></div>
 
         <div id="relic-reveal-box" class="capsule-reveal-box hidden" style="margin-top:10px;">
@@ -726,7 +737,7 @@
         <div id="relics-capsules-grid" class="capsules-grid"></div>
 
         <div class="chip-row" id="relic-cat-chips" style="margin:12px 0 8px;">
-          <button class="chip is-active" data-rcat="All" type="button">All (36)</button>
+          <button class="chip is-active" data-rcat="All" type="button">All (50)</button>
           <button class="chip" data-rcat="Utility" type="button">Utility</button>
           <button class="chip" data-rcat="Skill" type="button">Skill</button>
           <button class="chip" data-rcat="Defense" type="button">Defense</button>
@@ -737,7 +748,7 @@
         </div>
         <div id="relics-shop-grid" class="relic-shop-grid"></div>
         <p class="muted" style="margin:6px 0 0; font-size:0.8rem;">
-          Tip: Clearing <strong>Gauntlet Bosses (Floor 5 &amp; 10)</strong> also drops a FREE Run Modifier, or inspect all 36 in <strong>Relic Dex</strong>!
+          Tip: Clearing <strong>Gauntlet Bosses (Floor 5 &amp; 10)</strong> also drops a FREE Run Modifier, or inspect all 50 in <strong>Relic Dex</strong>!
         </p>
       </div>
 
@@ -764,6 +775,6 @@
   </div>
 
   <script src="./vendor/peerjs.min.js"></script>
-  <script type="module" src="./src/ui/app.js?v=20261214c"></script>
+  <script type="module" src="./src/ui/app.js?v=20261215a"></script>
 </body>
 </html>

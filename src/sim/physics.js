@@ -22,18 +22,29 @@ import {
   applyRelicsOnBallHit,
   applyRelicsOnBeforeDeath,
   applyRelicsOnDamagePrevent,
+  applyRelicsOnDealDamage,
+  applyRelicsOnEnemyDeath,
   applyRelicsOnInit,
   applyRelicsOnTakeDamage,
   applyRelicsOnUpdate,
   applyRelicsOnWallHit,
   getRelicCollisionImpulseMult,
+  getRelicCritMult,
   getRelicDmgMult,
   getRelicEnemyProjSpeedMult,
   getRelicExecuteMult,
+  getRelicProjBounceBonus,
+  getRelicProjBounceDmgRatio,
   getRelicRadiusMult,
   getRelicShrinkConfig,
+  getRelicSpinMult,
+  hasCenterMonolithRelic,
+  hasCornerPortalsRelic,
+  hasHeavyGravityRelic,
   hasSplitShotRelic,
+  hasTwinCastRelic,
 } from './gauntlet.js';
+import { applyPersonalityMovement, onMovementWallHit } from './movement.js';
 
 export function createSeededRng(seed = Date.now()) {
   let s = seed >>> 0 || 123456789;
@@ -70,7 +81,7 @@ function normalizeAngle(a) {
 function getShapeScale(ball) {
   const defR = ball._defRadius || ball.radius || 50;
   if (!(defR > 0) || !(ball.radius > 0)) return 1;
-  return Math.max(0.5, Math.min(1.25, ball.radius / defR));
+  return Math.max(0.5, Math.min(1.75, ball.radius / defR));
 }
 
 export function getCapsuleSegment(ball) {
@@ -168,15 +179,23 @@ export function getBallInertia(ball) {
       break;
     }
     case 'poly': {
-      let sum = 0;
-      let cnt = 0;
+      // Exact 2D shoelace triangle-fan moment of inertia around origin across convex parts
+      let totalArea2 = 0;
+      let inertiaSum = 0;
       for (const part of d.parts || []) {
-        for (const [x, y] of part) {
-          sum += x * x + y * y;
-          cnt++;
+        const n = part.length;
+        if (n < 3) continue;
+        for (let i = 0; i < n; i++) {
+          const [x1, y1] = part[i];
+          const [x2, y2] = part[(i + 1) % n];
+          const cross = Math.abs(x1 * y2 - x2 * y1);
+          totalArea2 += cross;
+          inertiaSum += cross * (x1 * x1 + x1 * x2 + x2 * x2 + y1 * y1 + y1 * y2 + y2 * y2);
         }
       }
-      raw = cnt ? 0.5 * m * (sum / cnt) * s * s : 0.5 * m * ball.radius * ball.radius;
+      raw = totalArea2 > 1e-4
+        ? (m * (inertiaSum / (6 * totalArea2))) * s * s * 0.82
+        : 0.5 * m * ball.radius * ball.radius;
       break;
     }
     case 'nepal': {
@@ -188,7 +207,7 @@ export function getBallInertia(ball) {
     default:
       raw = 0.5 * m * ball.radius * ball.radius;
   }
-  return Math.max(m * 350, raw);
+  return Math.max(m * 280, raw);
 }
 
 export function getBallExtent(ball) {
@@ -1258,6 +1277,8 @@ export class ArenaSimulation {
     this.shakeIntensity = 0;
     this._actingBallId = null;
     this._actingEntityId = null;
+    this._delayedCasts = [];
+    this._inTwinCast = false;
     this.roundStats = { dmgDealt: { 1: 0, 2: 0 }, wallHits: { 1: 0, 2: 0 } };
   }
 
@@ -1403,6 +1424,10 @@ export class ArenaSimulation {
       poisonBallId: null,
       dashTimer: 0,
       hookSpinTimer: 0,
+      wallSpinGrace: 0,
+      relicReflectTimer: 0,
+      _glassSpeedTimer: 0,
+      _glassEmpowerTimer: 0,
       virusStacks: 0,
       _dmgCarry: 0,
       _burnCarry: 0,
@@ -1446,7 +1471,10 @@ export class ArenaSimulation {
       if (ball.shape === 'vehicle') {
         ball.angle = normalizeAngle(a);
       } else if (ball.shape === 'capsule') {
-        ball.angle = 0;
+        ball.angle = normalizeAngle(a * 0.35 + (ball.owner === 1 ? 0.28 : -0.28));
+      } else if (ball.shape && ball.shape !== 'circle') {
+        const isNose = (ball.shapeDims?.noseAlign || 0) > 0;
+        ball.angle = normalizeAngle(isNose ? a : a + 0.35);
       }
       const handler = ABILITY_HANDLERS[ball.ballId];
       if (handler && handler.onInit) {
@@ -1467,6 +1495,70 @@ export class ArenaSimulation {
         ball.rateMult = (ball.rateMult || 1) * this.bossRateScale;
       }
     }
+
+    // Arena-wide Run Modifiers (Central Monolith & Warp Corners)
+    const sz = this.arenaSize;
+    if (hasCenterMonolithRelic(this.teamRelics[1], this.teamRelics[2])) {
+      const monoR = this.teamSize === 2 ? 90 : 78;
+      this.addHazard(
+        {
+          kind: 'center_monolith',
+          owner: 0,
+          fromRelic: true,
+          x: sz * 0.5,
+          y: sz * 0.5,
+          radius: monoR,
+          baseRadius: monoR,
+          flashTimer: 0,
+          ttl: 999,
+        },
+        1
+      );
+      // Gently clear any wide custom shape that starts touching the monolith
+      for (const ball of this.balls) {
+        const cp = this.closestPointOnBall(ball, sz * 0.5, sz * 0.5);
+        if (cp.dist < monoR + 4) {
+          const push = monoR + 6 - cp.dist;
+          const dx = ball.x - sz * 0.5;
+          const dy = ball.y - sz * 0.5;
+          const d = Math.hypot(dx, dy) || 1;
+          ball.x += (dx / d) * push;
+          ball.y += (dy / d) * push;
+        }
+      }
+      this.clampAllBallsToBounds();
+    }
+
+    if (hasCornerPortalsRelic(this.teamRelics[1], this.teamRelics[2])) {
+      const pad = 42;
+      const corners = [
+        { x: pad, y: pad, pairId: 'corner_a', color: '#38bdf8', cornerIdx: 0 },
+        { x: sz - pad, y: sz - pad, pairId: 'corner_a', color: '#38bdf8', cornerIdx: 1 },
+        { x: sz - pad, y: pad, pairId: 'corner_b', color: '#f472b6', cornerIdx: 2 },
+        { x: pad, y: sz - pad, pairId: 'corner_b', color: '#f472b6', cornerIdx: 3 },
+      ];
+      for (const c of corners) {
+        this.addHazard(
+          {
+            kind: 'portal_pair',
+            owner: 0,
+            fromRelic: true,
+            cornerPortal: true,
+            cornerIdx: c.cornerIdx,
+            pairId: c.pairId,
+            portalColor: c.color,
+            x: c.x,
+            y: c.y,
+            radius: 30,
+            dmg: 0,
+            speedBoost: 1.15,
+            ttl: 999,
+          },
+          6
+        );
+      }
+    }
+
     this.phase = PHASES.FIGHT;
     this.emitEvent('launch', {});
   }
@@ -1507,7 +1599,7 @@ export class ArenaSimulation {
     if (!Number.isFinite(ball.vy)) ball.vy = (ball.lastDirY || 0) * (ball.baseSpeed || 240);
     if (!Number.isFinite(ball.angle)) ball.angle = 0;
     if (!Number.isFinite(ball.angularVel)) ball.angularVel = 0;
-    ball.angularVel = Math.max(-14, Math.min(14, ball.angularVel));
+    ball.angularVel = Math.max(-16, Math.min(16, ball.angularVel));
   }
 
   clampAllBallsToBounds() {
@@ -1633,11 +1725,47 @@ export class ArenaSimulation {
     }
     hazard.id = this.nextEntityId++;
     this.hazards.push(hazard);
+
+    // Double Cast (twin_cast): re-cast non-permanent active hazards 10ms later
+    if (
+      !this._inTwinCast &&
+      !hazard._isTwinCast &&
+      !hazard.fromRelic &&
+      (hazard.owner === 1 || hazard.owner === 2) &&
+      (hazard.ttl ?? 10) < 30 &&
+      hasTwinCastRelic(this.getRelicsForOwner(hazard.owner))
+    ) {
+      const b = this.bounds;
+      const ox = (this.rng() - 0.5) * 26;
+      const oy = (this.rng() - 0.5) * 26;
+      const clone = {
+        ...hazard,
+        id: undefined,
+        _isTwinCast: true,
+        hitIds: hazard.hitIds ? {} : undefined,
+        tickTimers: hazard.tickTimers ? {} : undefined,
+      };
+      if (Number.isFinite(clone.x)) {
+        clone.x = Math.max(b.left + 16, Math.min(b.right - 16, clone.x + ox));
+      }
+      if (Number.isFinite(clone.y)) {
+        clone.y = Math.max(b.top + 16, Math.min(b.bottom - 16, clone.y + oy));
+      }
+      this._delayedCasts.push({
+        delay: 0.01,
+        kind: 'hazard',
+        payload: clone,
+        maxPerOwner: maxPerOwner + 2,
+        ballId: hazard.sourceBallId,
+        entityId: hazard.sourceEntityId,
+      });
+    }
   }
 
   addProjectile(proj) {
     if (!proj.sourceBallId && this._actingBallId) proj.sourceBallId = this._actingBallId;
     if (!proj.sourceEntityId && this._actingEntityId) proj.sourceEntityId = this._actingEntityId;
+    const ownerRelics = proj.owner === 1 || proj.owner === 2 ? this.getRelicsForOwner(proj.owner) : [];
     if (proj.owner === 1 || proj.owner === 2) {
       const oppOwner = proj.owner === 1 ? 2 : 1;
       const oppRelics = this.getRelicsForOwner(oppOwner);
@@ -1649,9 +1777,55 @@ export class ArenaSimulation {
           if (proj.speed != null) proj.speed *= pMult;
         }
       }
+      // Super Bounce (ricochet_barrage): +2 extra wall bounces & +18% DMG per bounce
+      if (!proj._isSplitChild && !proj._bounceApplied && !proj.piercing) {
+        const bonusBounces = getRelicProjBounceBonus(ownerRelics);
+        if (bonusBounces > 0) {
+          proj._bounceApplied = true;
+          proj.bouncesLeft = (proj.bouncesLeft || 0) + bonusBounces;
+          proj._bounceDmgRatio = getRelicProjBounceDmgRatio(ownerRelics);
+          proj._bounceCount = 0;
+          proj._baseDmg = proj.dmg;
+          proj.ttl = Math.max(proj.ttl || 1.6, (proj.ttl || 1.6) + bonusBounces * 0.45);
+        }
+      }
     }
     proj.id = this.nextEntityId++;
     this.projectiles.push(proj);
+
+    // Double Cast (twin_cast): fire twin projectile 10ms later
+    if (
+      !this._inTwinCast &&
+      !proj._isSplitChild &&
+      !proj._isTwinCast &&
+      !proj.fromRelic &&
+      (proj.owner === 1 || proj.owner === 2) &&
+      hasTwinCastRelic(ownerRelics)
+    ) {
+      const clone = {
+        ...proj,
+        id: undefined,
+        _isTwinCast: true,
+        hitIds: proj.hitIds ? {} : undefined,
+        hitTimers: undefined,
+      };
+      if (clone.vx != null && clone.vy != null) {
+        const jitter = (this.rng() - 0.5) * 0.07;
+        const c = Math.cos(jitter);
+        const s = Math.sin(jitter);
+        const vx = clone.vx;
+        const vy = clone.vy;
+        clone.vx = vx * c - vy * s;
+        clone.vy = vx * s + vy * c;
+      }
+      this._delayedCasts.push({
+        delay: 0.01,
+        kind: 'projectile',
+        payload: clone,
+        ballId: proj.sourceBallId,
+        entityId: proj.sourceEntityId,
+      });
+    }
 
     // Prism Splitter: every 3rd projectile splits twin ±11° bolts
     if (
@@ -1659,7 +1833,7 @@ export class ArenaSimulation {
       (proj.owner === 1 || proj.owner === 2) &&
       proj.vx != null &&
       proj.vy != null &&
-      hasSplitShotRelic(this.getRelicsForOwner(proj.owner))
+      hasSplitShotRelic(ownerRelics)
     ) {
       this._projShotCounts[proj.owner] = (this._projShotCounts[proj.owner] || 0) + 1;
       if (this._projShotCounts[proj.owner] % 3 === 0) {
@@ -1679,6 +1853,45 @@ export class ArenaSimulation {
             });
           }
         }
+      }
+    }
+  }
+
+  processDelayedCasts(dt) {
+    if (!this._delayedCasts || this._delayedCasts.length === 0) return;
+    for (let i = this._delayedCasts.length - 1; i >= 0; i--) {
+      const entry = this._delayedCasts[i];
+      entry.delay -= dt;
+      if (entry.delay > 0) continue;
+      this._delayedCasts.splice(i, 1);
+
+      const extraDt = Math.max(0, Math.min(dt, -entry.delay));
+      const prevBall = this._actingBallId;
+      const prevEnt = this._actingEntityId;
+      const prevTwin = this._inTwinCast;
+      this._actingBallId = entry.ballId || null;
+      this._actingEntityId = entry.entityId || null;
+      this._inTwinCast = true;
+      try {
+        if (entry.kind === 'projectile') {
+          const p = entry.payload;
+          if (extraDt > 0 && p.vx != null && p.vy != null) {
+            p.x += p.vx * extraDt;
+            p.y += p.vy * extraDt;
+          }
+          this.addProjectile(p);
+        } else if (entry.kind === 'hazard') {
+          this.addHazard(entry.payload, entry.maxPerOwner || 10);
+        } else if (entry.kind === 'damage') {
+          const target = this.balls.find((b) => b.id === entry.targetId && b.hp > 0);
+          if (target) {
+            this.dealDamage(target, entry.amount, entry.sourceOwner, entry.reason, entry.ballId);
+          }
+        }
+      } finally {
+        this._actingBallId = prevBall;
+        this._actingEntityId = prevEnt;
+        this._inTwinCast = prevTwin;
       }
     }
   }
@@ -1737,16 +1950,27 @@ export class ArenaSimulation {
   dealDamage(target, rawAmount, sourceOwner, reason = 'hit', sourceBallId = null) {
     if (!target || target.hp <= 0) return 0;
     let amount = rawAmount;
+    let sourceRelics = [];
+    let sourceBall = null;
+    const resolvedBallId =
+      sourceOwner === 1 || sourceOwner === 2
+        ? sourceBallId || this._actingBallId || this.selectedBallIds[sourceOwner]
+        : null;
     if (sourceOwner === 1 || sourceOwner === 2) {
-      const resolvedBallId = sourceBallId || this._actingBallId || this.selectedBallIds[sourceOwner];
       if (resolvedBallId) {
         const dmgMult = getBallTuning(resolvedBallId).dmgMult;
         amount *= resolvedBallId === 'vampire' ? Math.max(1, dmgMult) : dmgMult;
       }
-      const sourceRelics = this.getRelicsForOwner(sourceOwner);
+      sourceBall =
+        (this._actingEntityId &&
+          this.balls.find((b) => b.id === this._actingEntityId && b.owner === sourceOwner && b.hp > 0)) ||
+        this.balls.find((b) => b.owner === sourceOwner && b.hp > 0) ||
+        null;
+      sourceRelics = this.getRelicsForOwner(sourceOwner);
       if (sourceRelics.length > 0) {
-        amount *= getRelicDmgMult(sourceRelics) * getRelicExecuteMult(sourceRelics, target);
+        amount *= getRelicDmgMult(sourceRelics, sourceBall) * getRelicExecuteMult(sourceRelics, target);
       }
+      amount *= getRelicCritMult(this, sourceBall, target, sourceRelics, reason);
       if (this.mode === MODES.GAUNTLET && sourceOwner === 2 && this.bossDmgScale !== 1) {
         amount *= this.bossDmgScale;
       }
@@ -1782,6 +2006,36 @@ export class ArenaSimulation {
     }
     this.emitEvent('damage', { targetOwner: target.owner, sourceOwner, amount: dmg, reason });
 
+    // Double Cast (twin_cast) for direct ability-script damage bursts (non-projectile/non-hazard/non-contact)
+    if (
+      !this._inTwinCast &&
+      this._inAbilityDirectCall &&
+      target.hp > 0 &&
+      target.owner !== sourceOwner &&
+      reason !== 'contact' &&
+      reason !== 'poison' &&
+      reason !== 'orbit' &&
+      reason !== 'suddendeath' &&
+      reason !== 'wallslam' &&
+      !String(reason).startsWith('relic_') &&
+      hasTwinCastRelic(sourceRelics)
+    ) {
+      this._delayedCasts.push({
+        delay: 0.01,
+        kind: 'damage',
+        targetId: target.id,
+        amount: rawAmount,
+        sourceOwner,
+        reason,
+        ballId: resolvedBallId,
+        entityId: this._actingEntityId,
+      });
+    }
+
+    if (sourceRelics.length > 0 && target.owner !== sourceOwner) {
+      applyRelicsOnDealDamage(this, target, dmg, sourceOwner, sourceRelics, reason, sourceBall);
+    }
+
     const prevBall = this._actingBallId;
     const prevEnt = this._actingEntityId;
     this._actingBallId = target.ballId;
@@ -1805,6 +2059,9 @@ export class ArenaSimulation {
         this.triggerShake(9, 0.22);
         if (targetHandler && targetHandler.onDeath) {
           targetHandler.onDeath(this, target);
+        }
+        if (sourceRelics.length > 0 && target.owner !== sourceOwner) {
+          applyRelicsOnEnemyDeath(this, target, sourceOwner, sourceRelics);
         }
         for (const h of this.helpers) {
           if (h.parentId === target.id) h._dead = true;
@@ -1867,6 +2124,9 @@ export class ArenaSimulation {
     const simDt = dt;
     this.roundTime += simDt;
 
+    // 0. Resolve 10ms staggered Double Casts
+    this.processDelayedCasts(simDt);
+
     // Sudden Death shrinking arena walls (Collapse Engine makes SD start earlier & shrink faster)
     const shrinkCfg = getRelicShrinkConfig(this.teamRelics[1], this.teamRelics[2]);
     const effSdStart =
@@ -1900,9 +2160,11 @@ export class ArenaSimulation {
         const rate = ball.ballId === 'cell' ? Math.max(1, ball.rateMult || 1) : (ball.rateMult || 1);
         this._actingBallId = ball.ballId;
         this._actingEntityId = ball.id;
+        this._inAbilityDirectCall = true;
         try {
           handler.onUpdate(this, ball, simDt * rate);
         } finally {
+          this._inAbilityDirectCall = false;
           this._actingBallId = null;
           this._actingEntityId = null;
         }
@@ -1963,6 +2225,9 @@ export class ArenaSimulation {
     if (ball.wallSlamBonusTimer > 0) ball.wallSlamBonusTimer = Math.max(0, ball.wallSlamBonusTimer - dt);
     if (ball.dashTimer > 0) ball.dashTimer = Math.max(0, ball.dashTimer - dt);
     if (ball.hookSpinTimer > 0) ball.hookSpinTimer = Math.max(0, ball.hookSpinTimer - dt);
+    if (ball.wallSpinGrace > 0) ball.wallSpinGrace = Math.max(0, ball.wallSpinGrace - dt);
+    if (ball._glassSpeedTimer > 0) ball._glassSpeedTimer = Math.max(0, ball._glassSpeedTimer - dt);
+    if (ball._glassEmpowerTimer > 0) ball._glassEmpowerTimer = Math.max(0, ball._glassEmpowerTimer - dt);
     if (ball.cageBounceCd > 0) ball.cageBounceCd = Math.max(0, ball.cageBounceCd - dt);
     if (ball.chillDecay > 0) {
       ball.chillDecay = Math.max(0, ball.chillDecay - dt);
@@ -1992,7 +2257,7 @@ export class ArenaSimulation {
       const cap = getCapsuleSegment(ball);
       if (axis === 'x') {
         const wy =
-          Math.abs(cap.ax - cap.bx) <= 2
+          Math.abs(cap.ax - cap.bx) <= 0.75
             ? 0.5 * (cap.ay + cap.by)
             : dir < 0
             ? cap.ax < cap.bx
@@ -2004,7 +2269,7 @@ export class ArenaSimulation {
         return { x: wallCoord, y: wy };
       }
       const wx =
-        Math.abs(cap.ay - cap.by) <= 2
+        Math.abs(cap.ay - cap.by) <= 0.75
           ? 0.5 * (cap.ax + cap.bx)
           : dir < 0
           ? cap.ay < cap.by
@@ -2031,7 +2296,7 @@ export class ArenaSimulation {
       let sumY = 0;
       let cnt = 0;
       for (const v of verts) {
-        if (Math.abs(v.x - extX) <= 2) {
+        if (Math.abs(v.x - extX) <= 0.75) {
           sumY += v.y;
           cnt++;
         }
@@ -2045,7 +2310,7 @@ export class ArenaSimulation {
     let sumX = 0;
     let cnt = 0;
     for (const v of verts) {
-      if (Math.abs(v.y - extY) <= 2) {
+      if (Math.abs(v.y - extY) <= 0.75) {
         sumX += v.x;
         cnt++;
       }
@@ -2054,6 +2319,7 @@ export class ArenaSimulation {
   }
 
   _applyWallImpulse(ball, wx, wy, nx, ny) {
+    const preSpeed = Math.hypot(ball.vx, ball.vy);
     const rx = wx - ball.x;
     const ry = wy - ball.y;
     const wVel = Number.isFinite(ball.angularVel) ? ball.angularVel : 0;
@@ -2063,32 +2329,57 @@ export class ArenaSimulation {
     if (vn < 0) {
       const invM = 1 / Math.max(0.2, ball.mass || 1);
       const invI = 1 / getBallInertia(ball);
+      const spinBoost = getRelicSpinMult(this.getRelicsForOwner(ball.owner));
       const rCrossN = rx * ny - ry * nx;
       const denomN = invM + rCrossN * rCrossN * invI;
-      const eWall = 0.9;
+      const eWall = 0.96; // Near-elastic energy exchange between linear & rotational KE
       const jN = denomN > 1e-6 ? (-(1 + eWall) * vn) / denomN : 0;
       ball.vx += jN * invM * nx;
       ball.vy += jN * invM * ny;
-      ball.angularVel = Math.max(-14, Math.min(14, wVel + rCrossN * jN * invI));
+      let nextW = wVel + rCrossN * jN * invI * spinBoost;
 
+      // Tangential friction ("english" spin-to-deflection coupling)
       const tx = -ny;
       const ty = nx;
       const vt = vcx * tx + vcy * ty;
       const rCrossT = rx * ty - ry * tx;
       const denomT = invM + rCrossT * rCrossT * invI;
-      const muWall = 0.22;
+      const muWall = 0.38;
       const rawJt = denomT > 1e-6 ? -vt / denomT : 0;
       const maxJt = muWall * Math.abs(jN);
       const jT = Math.max(-maxJt, Math.min(maxJt, rawJt));
       ball.vx += jT * invM * tx;
       ball.vy += jT * invM * ty;
-      ball.angularVel = Math.max(-14, Math.min(14, ball.angularVel + rCrossT * jT * invI));
+      nextW += rCrossT * jT * invI * spinBoost;
+      ball.angularVel = Math.max(-16, Math.min(16, nextW));
     }
+
+    // Ensure crisp outward separation so spinning corners never stick in walls
     const postVn = ball.vx * nx + ball.vy * ny;
-    if (postVn < 45) {
-      ball.vx += (45 - postVn) * nx;
-      ball.vy += (45 - postVn) * ny;
+    if (postVn < 65) {
+      ball.vx += (65 - postVn) * nx;
+      ball.vy += (65 - postVn) * ny;
     }
+
+    // Preserve rigid-body deflection angle while enforcing linear speed in [0.77 * v0, 1.18 * v0]
+    const refSpeed = Math.max(preSpeed, ball.baseSpeed || MIN_BALL_SPEED);
+    const minSpeed = refSpeed * 0.77;
+    const baseCap = Math.max(MAX_BALL_SPEED, ball.customSpeedCap || 0);
+    const maxSpeed = Math.min(baseCap * 1.15, refSpeed * 1.18);
+    const postSpeed = Math.hypot(ball.vx, ball.vy);
+    if (postSpeed > 1e-6) {
+      if (postSpeed < minSpeed) {
+        const sc = minSpeed / postSpeed;
+        ball.vx *= sc;
+        ball.vy *= sc;
+      } else if (postSpeed > maxSpeed) {
+        const sc = maxSpeed / postSpeed;
+        ball.vx *= sc;
+        ball.vy *= sc;
+      }
+    }
+
+    ball.wallSpinGrace = 0.75;
   }
 
   updateBallMovement(ball, dt) {
@@ -2101,6 +2392,20 @@ export class ArenaSimulation {
 
     const isVehicle = ball.shape === 'vehicle';
     const isCustomShape = Boolean(ball.shape && ball.shape !== 'circle');
+
+    // Arena-wide Gravity Core pull toward arena center
+    if (hasHeavyGravityRelic(this.teamRelics[1], this.teamRelics[2])) {
+      const b = this.bounds;
+      const gcx = (b.left + b.right) * 0.5;
+      const gcy = (b.top + b.bottom) * 0.5;
+      const gdx = gcx - ball.x;
+      const gdy = gcy - ball.y;
+      const gd = Math.hypot(gdx, gdy);
+      if (gd > 26) {
+        ball.vx += (gdx / gd) * 140 * dt;
+        ball.vy += (gdy / gd) * 140 * dt;
+      }
+    }
 
     if (isVehicle) {
       if (ball.hookSpinTimer > 0) {
@@ -2166,6 +2471,7 @@ export class ArenaSimulation {
         }
       }
     } else {
+      let moveHint = null;
       if (ball.hookSpinTimer > 0) {
         const spinAngle = 9.2 * dt;
         const cosA = Math.cos(spinAngle);
@@ -2189,35 +2495,48 @@ export class ArenaSimulation {
             ball.vy = Math.sin(curA) * curSp;
           }
         }
+      } else {
+        moveHint = applyPersonalityMovement(this, ball, dt);
       }
 
-      const speedBoost = (this.suddenDeathActive ? 1.15 : 1) * (ball.dashTimer > 0 ? 1.85 : 1);
+      const speedBoost =
+        (this.suddenDeathActive ? 1.15 : 1) *
+        (ball.dashTimer > 0 ? 1.85 : 1) *
+        (ball._glassSpeedTimer > 0 ? 1.15 : 1) *
+        (moveHint?.targetSpeedMult ?? 1);
       const slowFactor = ball.slowTimer > 0 ? 0.65 : 1;
       const baseCap = Math.max(MAX_BALL_SPEED, ball.customSpeedCap || 0);
-      const capSpeed = ball.dashTimer > 0 ? baseCap * 1.15 : baseCap;
+      const capSpeed = ball.dashTimer > 0 || ball._glassSpeedTimer > 0 ? baseCap * 1.15 : baseCap;
       const targetSpeed = Math.min(capSpeed, ball.baseSpeed * speedBoost * slowFactor);
 
       let speed = Math.hypot(ball.vx, ball.vy);
-      if (speed < 10) {
+      if (moveHint?.skipSpeedRelax) {
+        if (speed > 5) {
+          ball.lastDirX = ball.vx / speed;
+          ball.lastDirY = ball.vy / speed;
+        }
+      } else if (speed < 10) {
         ball.vx = ball.lastDirX * targetSpeed;
         ball.vy = ball.lastDirY * targetSpeed;
         speed = targetSpeed;
       } else {
         ball.lastDirX = ball.vx / speed;
         ball.lastDirY = ball.vy / speed;
-        const nextSpeed = speed + (targetSpeed - speed) * Math.min(1, dt * (ball.dashTimer > 0 ? 8 : 3.5));
+        const relaxRate = ball.dashTimer > 0 ? 8 : ball.wallSpinGrace > 0 ? 1.2 : 3.5;
+        const nextSpeed = speed + (targetSpeed - speed) * Math.min(1, dt * relaxRate);
         ball.vx = ball.lastDirX * nextSpeed;
         ball.vy = ball.lastDirY * nextSpeed;
       }
 
       if (isCustomShape) {
-        const noseAlign = ball.shape === 'poly' ? ball.shapeDims?.noseAlign || 0 : 0;
-        if (noseAlign > 0 && speed > 20) {
+        const rawNoseAlign = ball.shape === 'poly' ? ball.shapeDims?.noseAlign || 0 : 0;
+        const effNoseAlign = ball.wallSpinGrace > 0 ? rawNoseAlign * 0.12 : rawNoseAlign;
+        if (effNoseAlign > 0 && speed > 20) {
           const headDiff = normalizeAngle(Math.atan2(ball.vy, ball.vx) - (ball.angle || 0));
-          ball.angle = normalizeAngle((ball.angle || 0) + headDiff * Math.min(1, noseAlign * dt));
+          ball.angle = normalizeAngle((ball.angle || 0) + headDiff * Math.min(1, effNoseAlign * dt));
         }
         ball.angle = normalizeAngle((ball.angle || 0) + (ball.angularVel || 0) * dt);
-        ball.angularVel = (ball.angularVel || 0) * Math.exp(-(ball.state?.angDamp ?? 0.35) * dt);
+        ball.angularVel = (ball.angularVel || 0) * Math.exp(-(ball.state?.angDamp ?? 0.22) * dt);
       }
     }
 
@@ -2339,8 +2658,11 @@ export class ArenaSimulation {
     }
 
     if (wallHit) {
-      if (Math.abs(ball.vx) < 35) ball.vx += (ball.vx >= 0 ? 1 : -1) * 45;
-      if (Math.abs(ball.vy) < 35) ball.vy += (ball.vy >= 0 ? 1 : -1) * 45;
+      if (ball.ballId !== 'pacman') {
+        if (Math.abs(ball.vx) < 35) ball.vx += (ball.vx >= 0 ? 1 : -1) * 45;
+        if (Math.abs(ball.vy) < 35) ball.vy += (ball.vy >= 0 ? 1 : -1) * 45;
+      }
+      onMovementWallHit(this, ball, wallHit);
 
       if (ball.wallSlamBonusTimer > 0) {
         ball.wallSlamBonusTimer = 0;
@@ -2357,9 +2679,11 @@ export class ArenaSimulation {
       if (handler && handler.onWallHit) {
         this._actingBallId = ball.ballId;
         this._actingEntityId = ball.id;
+        this._inAbilityDirectCall = true;
         try {
           handler.onWallHit(this, ball, wallHit);
         } finally {
+          this._inAbilityDirectCall = false;
           this._actingBallId = null;
           this._actingEntityId = null;
         }
@@ -2493,12 +2817,14 @@ export class ArenaSimulation {
             const denomN = invSum + rACrossN * rACrossN * invIA + rBCrossN * rBCrossN * invIB;
             const jN = denomN > 1e-6 ? (-(2 * velAlongNormal) / denomN) * impBoost : 0;
 
+            const spinBoostA = getRelicSpinMult(this.getRelicsForOwner(a.owner));
+            const spinBoostB = getRelicSpinMult(this.getRelicsForOwner(b.owner));
             a.vx -= jN * invA * nx;
             a.vy -= jN * invA * ny;
             b.vx += jN * invB * nx;
             b.vy += jN * invB * ny;
-            if (invIA > 0) a.angularVel = Math.max(-14, Math.min(14, wVelA - rACrossN * jN * invIA));
-            if (invIB > 0) b.angularVel = Math.max(-14, Math.min(14, wVelB + rBCrossN * jN * invIB));
+            if (invIA > 0) a.angularVel = Math.max(-16, Math.min(16, wVelA - rACrossN * jN * invIA * spinBoostA));
+            if (invIB > 0) b.angularVel = Math.max(-16, Math.min(16, wVelB + rBCrossN * jN * invIB * spinBoostB));
 
             const tx = -ny;
             const ty = nx;
@@ -2514,8 +2840,14 @@ export class ArenaSimulation {
             a.vy -= jT * invA * ty;
             b.vx += jT * invB * tx;
             b.vy += jT * invB * ty;
-            if (invIA > 0) a.angularVel = Math.max(-14, Math.min(14, a.angularVel - rACrossT * jT * invIA));
-            if (invIB > 0) b.angularVel = Math.max(-14, Math.min(14, b.angularVel + rBCrossT * jT * invIB));
+            if (invIA > 0) {
+              a.angularVel = Math.max(-16, Math.min(16, a.angularVel - rACrossT * jT * invIA * spinBoostA));
+              a.wallSpinGrace = Math.max(a.wallSpinGrace || 0, 0.55);
+            }
+            if (invIB > 0) {
+              b.angularVel = Math.max(-16, Math.min(16, b.angularVel + rBCrossT * jT * invIB * spinBoostB));
+              b.wallSpinGrace = Math.max(b.wallSpinGrace || 0, 0.55);
+            }
           } else {
             a.vx -= nx * 40 * wA * 2;
             a.vy -= ny * 40 * wA * 2;
@@ -2565,9 +2897,11 @@ export class ArenaSimulation {
           if (a.hp > 0 && b.hp > 0 && hA && hA.onBallHit) {
             this._actingBallId = a.ballId;
             this._actingEntityId = a.id;
+            this._inAbilityDirectCall = true;
             try {
               hA.onBallHit(this, a, b, contactInfoA);
             } finally {
+              this._inAbilityDirectCall = false;
               this._actingBallId = null;
               this._actingEntityId = null;
             }
@@ -2575,9 +2909,11 @@ export class ArenaSimulation {
           if (a.hp > 0 && b.hp > 0 && hB && hB.onBallHit) {
             this._actingBallId = b.ballId;
             this._actingEntityId = b.id;
+            this._inAbilityDirectCall = true;
             try {
               hB.onBallHit(this, b, a, contactInfoB);
             } finally {
+              this._inAbilityDirectCall = false;
               this._actingBallId = null;
               this._actingEntityId = null;
             }
@@ -2911,12 +3247,65 @@ export class ArenaSimulation {
           const sx = hasShaft ? parent.x + Math.cos(h.orbitAngle) * (h.orbitRadius * 0.68) : h.x;
           const sy = hasShaft ? parent.y + Math.sin(h.orbitAngle) * (h.orbitRadius * 0.68) : h.y;
 
+          const isHeavyWeapon =
+            h.kind === 'axe' ||
+            h.kind === 'hypergamy_symbol' ||
+            h.kind === 'hammer' ||
+            h.kind === 'dondurma_paddle' ||
+            h.kind === 'knight_lance';
+          const isGrinder = h.kind === 'chainsaw' || h.kind === 'drill';
+          const dislocatePx = h.dislocatePx ?? (isHeavyWeapon ? 9 : isGrinder ? 3.5 : 6);
+          const tangBias = h.tangBias ?? (isHeavyWeapon ? 0.42 : isGrinder ? 0.25 : 0.36);
+          const contactShove = h.contactShove ?? (isHeavyWeapon ? 185 : isGrinder ? 95 : 120);
+          const spinKick = isHeavyWeapon ? 3.4 : isGrinder ? 1.4 : 2.2;
+          const bBounds = this.bounds;
+          const wCap = Math.max(MAX_BALL_SPEED, 720) * 1.15;
+
+          const computeWeaponPushDir = (enemy) => {
+            const pdx = enemy.x - parent.x;
+            const pdy = enemy.y - parent.y;
+            const pdist = Math.hypot(pdx, pdy) || 1;
+            const rx = pdx / pdist;
+            const ry = pdy / pdist;
+            let tx = 0;
+            let ty = 0;
+            if (h.alignVelocity) {
+              tx = parent.lastDirX || Math.cos(h.orbitAngle);
+              ty = parent.lastDirY || Math.sin(h.orbitAngle);
+            } else if (h.angularSpeed) {
+              const sgn = h.angularSpeed >= 0 ? 1 : -1;
+              tx = -Math.sin(h.orbitAngle) * sgn;
+              ty = Math.cos(h.orbitAngle) * sgn;
+            }
+            const bx = rx * (1 - tangBias) + tx * tangBias;
+            const by = ry * (1 - tangBias) + ty * tangBias;
+            const bd = Math.hypot(bx, by) || 1;
+            return { px: bx / bd, py: by / bd };
+          };
+
+          const nudgeEnemyInBounds = (enemy, dx, dy) => {
+            const ext = enemy.shape && enemy.shape !== 'circle' ? this.getBallExtent(enemy) : null;
+            const minX = ext ? bBounds.left - ext.minX : bBounds.left + enemy.radius;
+            const maxX = ext ? bBounds.right - ext.maxX : bBounds.right - enemy.radius;
+            const minY = ext ? bBounds.top - ext.minY : bBounds.top + enemy.radius;
+            const maxY = ext ? bBounds.bottom - ext.maxY : bBounds.bottom - enemy.radius;
+            enemy.x = minX <= maxX ? Math.max(minX, Math.min(maxX, enemy.x + dx)) : (bBounds.left + bBounds.right) * 0.5;
+            enemy.y = minY <= maxY ? Math.max(minY, Math.min(maxY, enemy.y + dy)) : (bBounds.top + bBounds.bottom) * 0.5;
+          };
+
+          if (!h.touchTimers) h.touchTimers = {};
           for (const enemy of this.getEnemyBalls(h.owner)) {
-            if (enemy.phaseTimer > 0 || h.hitCooldowns[enemy.id]) continue;
+            if (enemy.phaseTimer > 0) continue;
             const hitTip = this.closestPointOnBall(enemy, h.x, h.y).dist <= h.hitRadius;
             const hitShaft = hasShaft && this.closestPointOnBall(enemy, sx, sy).dist <= h.hitRadius * 0.68;
-            if (hitTip || hitShaft) {
+            if (!hitTip && !hitShaft) continue;
+
+            const { px, py } = computeWeaponPushDir(enemy);
+            const invMass = 1 / Math.max(0.6, enemy.mass || 1);
+
+            if (!h.hitCooldowns[enemy.id]) {
               h.hitCooldowns[enemy.id] = h.hitCd || 0.38;
+              h.touchTimers[enemy.id] = 0.16;
               let hitDmg = h.dmg;
               if (h.speedDmgFactor && parent) {
                 const sp = Math.hypot(parent.vx, parent.vy);
@@ -2937,13 +3326,38 @@ export class ArenaSimulation {
                 enemy.stunTimer = Math.max(enemy.stunTimer, h.stunDuration);
                 this.emitText(enemy.x, enemy.y - enemy.radius - 10, 'STUN!', '#facc15');
               }
-              const pdx = enemy.x - parent.x;
-              const pdy = enemy.y - parent.y;
-              const pdist = Math.hypot(pdx, pdy);
-              if (h.knockback && pdist > 0.01) {
-                enemy.vx += (pdx / pdist) * h.knockback;
-                enemy.vy += (pdy / pdist) * h.knockback;
+              if (h.knockback) {
+                enemy.vx += px * h.knockback * Math.min(1.25, invMass);
+                enemy.vy += py * h.knockback * Math.min(1.25, invMass);
+                const sp = Math.hypot(enemy.vx, enemy.vy);
+                if (sp > wCap) {
+                  enemy.vx = (enemy.vx / sp) * wCap;
+                  enemy.vy = (enemy.vy / sp) * wCap;
+                }
               }
+              // Immediate tactile hit dislocation + rotational kick on non-circular enemies
+              if (dislocatePx > 0) {
+                nudgeEnemyInBounds(enemy, px * dislocatePx, py * dislocatePx);
+              }
+              if (enemy.shape && enemy.shape !== 'circle') {
+                const hitX = hitTip ? h.x : sx;
+                const hitY = hitTip ? h.y : sy;
+                const cross = (hitX - enemy.x) * py - (hitY - enemy.y) * px;
+                const kickDir = cross >= 0 ? 1 : -1;
+                enemy.angularVel = Math.max(-16, Math.min(16, (enemy.angularVel || 0) + kickDir * spinKick));
+                enemy.wallSpinGrace = Math.max(enemy.wallSpinGrace || 0, 0.45);
+              }
+            } else if (h.touchTimers[enemy.id] > 0) {
+              // Continuous soft momentum shove while swinging entity is still touching the hit ball
+              h.touchTimers[enemy.id] = Math.max(0, h.touchTimers[enemy.id] - dt);
+              enemy.vx += px * contactShove * dt * Math.min(1.2, invMass);
+              enemy.vy += py * contactShove * dt * Math.min(1.2, invMass);
+              const sp = Math.hypot(enemy.vx, enemy.vy);
+              if (sp > wCap) {
+                enemy.vx = (enemy.vx / sp) * wCap;
+                enemy.vy = (enemy.vy / sp) * wCap;
+              }
+              nudgeEnemyInBounds(enemy, px * 1.4, py * 1.4);
             }
           }
         }
@@ -3374,13 +3788,22 @@ export class ArenaSimulation {
       }
 
       if (h.kind === 'portal_pair') {
-        const twin = this.hazards.find(
-          (o) =>
-            o.kind === 'portal_pair' &&
-            o.owner === h.owner &&
-            o.id !== h.id &&
-            (o.sourceEntityId == null || h.sourceEntityId == null || o.sourceEntityId === h.sourceEntityId)
-        );
+        if (h.cornerPortal) {
+          const pad = Math.min(42, Math.max(24, (b.right - b.left) * 0.1));
+          if (h.cornerIdx === 0) { h.x = b.left + pad; h.y = b.top + pad; }
+          else if (h.cornerIdx === 1) { h.x = b.right - pad; h.y = b.bottom - pad; }
+          else if (h.cornerIdx === 2) { h.x = b.right - pad; h.y = b.top + pad; }
+          else if (h.cornerIdx === 3) { h.x = b.left + pad; h.y = b.bottom - pad; }
+        }
+        const twin = h.cornerPortal
+          ? this.hazards.find((o) => o.kind === 'portal_pair' && o.cornerPortal && o.pairId === h.pairId && o.id !== h.id)
+          : this.hazards.find(
+              (o) =>
+                o.kind === 'portal_pair' &&
+                o.owner === h.owner &&
+                o.id !== h.id &&
+                (o.sourceEntityId == null || h.sourceEntityId == null || o.sourceEntityId === h.sourceEntityId)
+            );
         if (twin) {
           for (const ball of this.balls) {
             if (ball.hp <= 0 || ball.teleportCd > 0 || ball.phaseTimer > 0) continue;
@@ -3396,7 +3819,10 @@ export class ArenaSimulation {
               const maxY = b.bottom - ext.maxY;
               ball.x = minX <= maxX ? Math.max(minX, Math.min(maxX, twin.x)) : (b.left + b.right) * 0.5;
               ball.y = minY <= maxY ? Math.max(minY, Math.min(maxY, twin.y)) : (b.top + b.bottom) * 0.5;
-              ball.teleportCd = 0.9;
+              ball.teleportCd = h.cornerPortal ? 1.2 : 0.9;
+              if (h.speedBoost && h.speedBoost > 1) {
+                this.scaleBallSpeed(ball, h.speedBoost);
+              }
               if (ball.owner !== h.owner && h.dmg > 0) {
                 this.dealDamage(ball, h.dmg, h.owner, 'portal');
               }
@@ -3410,6 +3836,66 @@ export class ArenaSimulation {
               p.x = twin.x;
               p.y = twin.y;
               p.teleportCd = 0.65;
+            }
+          }
+        }
+        continue;
+      }
+
+      if (h.kind === 'center_monolith') {
+        h.x = (b.left + b.right) * 0.5;
+        h.y = (b.top + b.bottom) * 0.5;
+        if (h.flashTimer > 0) h.flashTimer = Math.max(0, h.flashTimer - dt);
+        const minDim = Math.min(b.right - b.left, b.bottom - b.top);
+        const targetR = Math.max(0, Math.min(h.baseRadius || 78, minDim * 0.5 - 125));
+        if (targetR < 16) {
+          this.addParticleBurst(h.x, h.y, '#94a3b8', 18);
+          this.emitText(h.x, h.y - 16, 'MONOLITH SHATTERED!', '#cbd5e1');
+          this.hazards.splice(i, 1);
+          continue;
+        }
+        h.radius = targetR;
+        for (const ball of this.balls) {
+          if (ball.hp <= 0 || ball.phaseTimer > 0) continue;
+          if (!ball.shape || ball.shape === 'circle') {
+            const dx = ball.x - h.x;
+            const dy = ball.y - h.y;
+            const dist = Math.hypot(dx, dy);
+            const minD = h.radius + ball.radius;
+            if (dist < minD) {
+              const nx = dist > 1e-4 ? dx / dist : 1;
+              const ny = dist > 1e-4 ? dy / dist : 0;
+              ball.x = h.x + nx * minD;
+              ball.y = h.y + ny * minD;
+              const vn = ball.vx * nx + ball.vy * ny;
+              if (vn < 0) {
+                ball.vx -= 2 * vn * nx;
+                ball.vy -= 2 * vn * ny;
+              }
+              const postVn = ball.vx * nx + ball.vy * ny;
+              if (postVn < 70) {
+                ball.vx += (70 - postVn) * nx;
+                ball.vy += (70 - postVn) * ny;
+              }
+              h.flashTimer = 0.14;
+              this.addParticleBurst(h.x + nx * h.radius, h.y + ny * h.radius, '#cbd5e1', 5);
+            }
+          } else {
+            const cp = this.closestPointOnBall(ball, h.x, h.y);
+            if (cp.dist < h.radius) {
+              const pen = h.radius - cp.dist;
+              let bx = cp.dist > 1e-5 ? cp.x - h.x : ball.x - h.x;
+              let by = cp.dist > 1e-5 ? cp.y - h.y : ball.y - h.y;
+              let bd = Math.hypot(bx, by);
+              if (bd <= 1e-5) { bx = 1; by = 0; bd = 1; }
+              const nx = bx / bd;
+              const ny = by / bd;
+              ball.x += nx * (pen + 0.5);
+              ball.y += ny * (pen + 0.5);
+              this._applyWallImpulse(ball, h.x + nx * h.radius, h.y + ny * h.radius, nx, ny);
+              this._guardBallFinite(ball);
+              h.flashTimer = 0.14;
+              this.addParticleBurst(h.x + nx * h.radius, h.y + ny * h.radius, '#cbd5e1', 5);
             }
           }
         }
@@ -3973,6 +4459,12 @@ export class ArenaSimulation {
             }
             this.addParticleBurst(p.x, p.y, '#7dd3fc', 4);
           }
+          if ((wallX || wallY) && p._bounceDmgRatio) {
+            p._bounceCount = Math.min(3, (p._bounceCount || 0) + 1);
+            const baseDmg = p._baseDmg ?? p.dmg;
+            p.dmg = Math.round(baseDmg * (1 + Math.min(0.54, p._bounceCount * p._bounceDmgRatio)) * 10) / 10;
+            this.addParticleBurst(p.x, p.y, '#38bdf8', 3);
+          }
           if ((wallX || wallY) && p.splitOnWall) {
             p.splitOnWall = false;
             const base = Math.atan2(p.vy, p.vx);
@@ -4002,6 +4494,42 @@ export class ArenaSimulation {
             }
             this.projectiles.splice(i, 1);
             continue;
+          }
+        }
+
+        // Central Monolith obstacle interaction for non-piercing projectiles
+        if (!p.piercing) {
+          const monolith = this.hazards.find((h) => h.kind === 'center_monolith');
+          if (monolith) {
+            const mdx = p.x - monolith.x;
+            const mdy = p.y - monolith.y;
+            const md = Math.hypot(mdx, mdy);
+            const mMin = monolith.radius + (p.radius || 6);
+            if (md < mMin) {
+              const nx = md > 1e-4 ? mdx / md : 1;
+              const ny = md > 1e-4 ? mdy / md : 0;
+              monolith.flashTimer = 0.12;
+              if (p.bouncesLeft > 0) {
+                p.bouncesLeft -= 1;
+                p.x = monolith.x + nx * (mMin + 1);
+                p.y = monolith.y + ny * (mMin + 1);
+                const vn = p.vx * nx + p.vy * ny;
+                if (vn < 0) {
+                  p.vx -= 2 * vn * nx;
+                  p.vy -= 2 * vn * ny;
+                }
+                if (p._bounceDmgRatio) {
+                  p._bounceCount = Math.min(3, (p._bounceCount || 0) + 1);
+                  const baseDmg = p._baseDmg ?? p.dmg;
+                  p.dmg = Math.round(baseDmg * (1 + Math.min(0.54, p._bounceCount * p._bounceDmgRatio)) * 10) / 10;
+                }
+                this.addParticleBurst(p.x, p.y, '#cbd5e1', 4);
+              } else {
+                this.addParticleBurst(p.x, p.y, '#cbd5e1', 5);
+                this.projectiles.splice(i, 1);
+                continue;
+              }
+            }
           }
         }
 
@@ -4040,6 +4568,23 @@ export class ArenaSimulation {
             continue;
           }
           if (this.closestPointOnBall(enemy, p.x, p.y).dist <= p.radius) {
+            // Check Reflector Rim (mirror_shield) 360-degree projectile reflection
+            if (enemy.relicReflectTimer > 0 && !p.piercing) {
+              const incomingAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
+              const sp = Math.hypot(p.vx, p.vy) || 360;
+              p.vx = Math.cos(incomingAngle) * sp;
+              p.vy = Math.sin(incomingAngle) * sp;
+              p.owner = enemy.owner;
+              p.sourceBallId = enemy.ballId;
+              p.sourceEntityId = enemy.id;
+              this._actingBallId = enemy.ballId;
+              this._actingEntityId = enemy.id;
+              p.hitIds = {};
+              p.ttl = Math.max(p.ttl, 1.2);
+              this.emitText(enemy.x, enemy.y - enemy.radius - 10, 'MIRROR!', '#e2e8f0');
+              this.addParticleBurst(p.x, p.y, '#e2e8f0', 6);
+              break;
+            }
             // Check directional Shield Arc reflection
             if (enemy.shieldHalfWidth > 0 && enemy.reflectProj && !p.piercing) {
               const incomingAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
