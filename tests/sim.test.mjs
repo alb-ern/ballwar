@@ -14,7 +14,7 @@ import {
   RARITY_META,
   SUDDEN_DEATH_START_SEC,
 } from '../src/sim/constants.js';
-import { ArenaSimulation, createSeededRng } from '../src/sim/physics.js';
+import { ArenaSimulation, createSeededRng, MAX_ANGULAR_VEL, MAX_ANGULAR_VEL_CHILE } from '../src/sim/physics.js';
 import { chooseBotAimAngle, chooseBotBall, drawRandomBallChoices } from '../src/sim/ai.js';
 import { encodeSnapshot, applySnapshot, stepMirrorVisuals } from '../src/net/protocol.js';
 import { generateRoomCode, quickmatchRoomCode, QUICKMATCH_SLOTS, sanitizeRoomCode } from '../src/net/p2p.js';
@@ -1484,6 +1484,39 @@ test('All non-special balls (including all Countryballs) have multiple-of-10 eff
   assert(getEffectiveBallHp(byId.egypt) === 80, 'Egypt should be 80 HP');
   assert(getEffectiveBallHp(byId.canada) === 70, 'Canada should be 70 HP');
   assert(getEffectiveBallHp(byId.mongolia) === 100, 'Mongolia should be 100 HP');
+});
+
+test('Shield is a regular octagon, Machine Gun & Axe are circular balls, and angular velocity stays cleanly bounded', () => {
+  const byId = Object.fromEntries(BALL_DEFS.map((b) => [b.id, b]));
+  const shieldDef = byId.shield;
+  assert(
+    shieldDef.shape === 'poly' && shieldDef.shapeDims?.parts?.length === 1 && shieldDef.shapeDims.parts[0].length === 8,
+    'Shield Ball must be a single regular 8-vertex octagon'
+  );
+  const radii = shieldDef.shapeDims.parts[0].map(([x, y]) => Math.hypot(x, y));
+  assert(Math.max(...radii) - Math.min(...radii) < 1e-3, 'Shield Ball octagon vertices must be equidistant (regular)');
+  assert(!byId.machinegun.shape || byId.machinegun.shape === 'circle', 'Machine Gun Ball must be circular');
+  assert(!byId.axe.shape || byId.axe.shape === 'circle', 'Axe Ball must be circular');
+
+  // Verify angular velocity stays strictly capped across long multi-wall/ball-clash fights on asymmetric shapes
+  for (const id of ['shield', 'sniper', 'spear', 'rocket', 'knight', 'hammer', 'dice', 'chile']) {
+    const sim = new ArenaSimulation({ mode: MODES.SANDBOX, hearts: 1, seed: 7771 });
+    sim.startMatch({ skipDraft: true });
+    sim.setupAimPhase(id, 'hammer');
+    sim.balls[0].hp = sim.balls[0].maxHp = 800;
+    sim.balls[1].hp = sim.balls[1].maxHp = 800;
+    sim.launchRound(0.47, Math.PI - 0.39);
+    const cap = id === 'chile' ? MAX_ANGULAR_VEL_CHILE : MAX_ANGULAR_VEL;
+    let peakW = 0;
+    for (let t = 0; t < 60 * 12 && sim.phase === PHASES.FIGHT; t++) {
+      sim.step(FIXED_DT);
+      const b = sim.balls[0];
+      const w = Math.abs(b.angularVel || 0);
+      peakW = Math.max(peakW, w);
+      assert(w <= cap + 1e-6, `${id} angularVel (${w.toFixed(3)}) exceeded cap (${cap})`);
+    }
+    assert(peakW > 0.25, `${id} should still experience smooth non-zero spin during collisions (peak=${peakW.toFixed(3)})`);
+  }
 });
 
 let spiderWins = 0;

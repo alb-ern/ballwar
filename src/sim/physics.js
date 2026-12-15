@@ -194,20 +194,36 @@ export function getBallInertia(ball) {
         }
       }
       raw = totalArea2 > 1e-4
-        ? (m * (inertiaSum / (6 * totalArea2))) * s * s * 0.82
+        ? (m * (inertiaSum / (6 * totalArea2))) * s * s * 1.35
         : 0.5 * m * ball.radius * ball.radius;
       break;
     }
     case 'nepal': {
       const w = 2 * (d.halfW ?? 52) * s;
       const h = 2 * (d.halfH ?? 56) * s;
-      raw = (m * (w * w + h * h)) / 16;
+      raw = (m * (w * w + h * h)) / 12;
       break;
     }
     default:
       raw = 0.5 * m * ball.radius * ball.radius;
   }
-  return Math.max(m * 280, raw);
+  return Math.max(m * 650, raw);
+}
+
+/** Max angular velocity (rad/s) for non-circular shapes so spin stays readable and non-erratic. */
+export const MAX_ANGULAR_VEL = 5.5;
+export const MAX_ANGULAR_VEL_CHILE = 7.5;
+
+export function getMaxAngularVel(ball, spinBoost = 1) {
+  if (ball?.ballId === 'chile') return MAX_ANGULAR_VEL_CHILE;
+  const relicBoost = spinBoost > 1 ? Math.min(1.5, (spinBoost - 1) * 1.5) : 0;
+  return MAX_ANGULAR_VEL + relicBoost;
+}
+
+export function clampAngularVel(ball, w, spinBoost = 1) {
+  if (!Number.isFinite(w)) return 0;
+  const cap = getMaxAngularVel(ball, spinBoost);
+  return Math.max(-cap, Math.min(cap, w));
 }
 
 export function getBallExtent(ball) {
@@ -1595,7 +1611,8 @@ export class ArenaSimulation {
     if (!Number.isFinite(ball.vy)) ball.vy = (ball.lastDirY || 0) * (ball.baseSpeed || 240);
     if (!Number.isFinite(ball.angle)) ball.angle = 0;
     if (!Number.isFinite(ball.angularVel)) ball.angularVel = 0;
-    ball.angularVel = Math.max(-16, Math.min(16, ball.angularVel));
+    const spinBoost = getRelicSpinMult(this.getRelicsForOwner(ball.owner));
+    ball.angularVel = clampAngularVel(ball, ball.angularVel, spinBoost);
   }
 
   clampAllBallsToBounds() {
@@ -2319,8 +2336,9 @@ export class ArenaSimulation {
     const rx = wx - ball.x;
     const ry = wy - ball.y;
     const wVel = Number.isFinite(ball.angularVel) ? ball.angularVel : 0;
-    const vcx = ball.vx - wVel * ry;
-    const vcy = ball.vy + wVel * rx;
+    const wContact = wVel * 0.45;
+    const vcx = ball.vx - wContact * ry;
+    const vcy = ball.vy + wContact * rx;
     const vn = vcx * nx + vcy * ny;
     if (vn < 0) {
       const invM = 1 / Math.max(0.2, ball.mass || 1);
@@ -2332,7 +2350,6 @@ export class ArenaSimulation {
       const jN = denomN > 1e-6 ? (-(1 + eWall) * vn) / denomN : 0;
       ball.vx += jN * invM * nx;
       ball.vy += jN * invM * ny;
-      let nextW = wVel + rCrossN * jN * invI * spinBoost;
 
       // Tangential friction ("english" spin-to-deflection coupling)
       const tx = -ny;
@@ -2340,21 +2357,26 @@ export class ArenaSimulation {
       const vt = vcx * tx + vcy * ty;
       const rCrossT = rx * ty - ry * tx;
       const denomT = invM + rCrossT * rCrossT * invI;
-      const muWall = 0.38;
+      const muWall = 0.2;
       const rawJt = denomT > 1e-6 ? -vt / denomT : 0;
       const maxJt = muWall * Math.abs(jN);
       const jT = Math.max(-maxJt, Math.min(maxJt, rawJt));
       ball.vx += jT * invM * tx;
       ball.vy += jT * invM * ty;
-      nextW += rCrossT * jT * invI * spinBoost;
-      ball.angularVel = Math.max(-16, Math.min(16, nextW));
+
+      // Bounded torque impulse so corners spin naturally without erratic whipping
+      const torqueScale = 0.48;
+      const rawDeltaW = (rCrossN * jN + rCrossT * jT) * invI * spinBoost * torqueScale;
+      const maxStepDeltaW = 3.0 * Math.min(1.4, spinBoost);
+      const deltaW = Math.max(-maxStepDeltaW, Math.min(maxStepDeltaW, rawDeltaW));
+      ball.angularVel = clampAngularVel(ball, wVel + deltaW, spinBoost);
     }
 
-    // Ensure crisp outward separation so spinning corners never stick in walls
+    // Ensure crisp outward separation so spinning corners clear the wall instead of chattering
     const postVn = ball.vx * nx + ball.vy * ny;
-    if (postVn < 65) {
-      ball.vx += (65 - postVn) * nx;
-      ball.vy += (65 - postVn) * ny;
+    if (postVn < 110) {
+      ball.vx += (110 - postVn) * nx;
+      ball.vy += (110 - postVn) * ny;
     }
 
     // Preserve rigid-body deflection angle while enforcing linear speed in [0.77 * v0, 1.18 * v0]
@@ -2375,7 +2397,7 @@ export class ArenaSimulation {
       }
     }
 
-    ball.wallSpinGrace = 0.75;
+    ball.wallSpinGrace = 0.38;
   }
 
   updateBallMovement(ball, dt) {
@@ -2526,13 +2548,15 @@ export class ArenaSimulation {
 
       if (isCustomShape) {
         const rawNoseAlign = ball.shape === 'poly' ? ball.shapeDims?.noseAlign || 0 : 0;
-        const effNoseAlign = ball.wallSpinGrace > 0 ? rawNoseAlign * 0.12 : rawNoseAlign;
+        const effNoseAlign = ball.wallSpinGrace > 0 ? rawNoseAlign * 0.35 : rawNoseAlign;
         if (effNoseAlign > 0 && speed > 20) {
           const headDiff = normalizeAngle(Math.atan2(ball.vy, ball.vx) - (ball.angle || 0));
           ball.angle = normalizeAngle((ball.angle || 0) + headDiff * Math.min(1, effNoseAlign * dt));
         }
-        ball.angle = normalizeAngle((ball.angle || 0) + (ball.angularVel || 0) * dt);
-        ball.angularVel = (ball.angularVel || 0) * Math.exp(-(ball.state?.angDamp ?? 0.22) * dt);
+        const spinBoost = getRelicSpinMult(this.getRelicsForOwner(ball.owner));
+        const clampedW = clampAngularVel(ball, ball.angularVel || 0, spinBoost);
+        ball.angle = normalizeAngle((ball.angle || 0) + clampedW * dt);
+        ball.angularVel = clampedW * Math.exp(-(ball.state?.angDamp ?? 1.35) * dt);
       }
     }
 
@@ -2791,11 +2815,13 @@ export class ArenaSimulation {
           const rBy = cy - b.y;
           const wVelA = Number.isFinite(a.angularVel) ? a.angularVel : 0;
           const wVelB = Number.isFinite(b.angularVel) ? b.angularVel : 0;
+          const wContactA = wVelA * 0.45;
+          const wContactB = wVelB * 0.45;
 
-          const vAx = a.vx - wVelA * rAy;
-          const vAy = a.vy + wVelA * rAx;
-          const vBx = b.vx - wVelB * rBy;
-          const vBy = b.vy + wVelB * rBx;
+          const vAx = a.vx - wContactA * rAy;
+          const vAy = a.vy + wContactA * rAx;
+          const vBx = b.vx - wContactB * rBy;
+          const vBy = b.vy + wContactB * rBx;
           const rvx = vBx - vAx;
           const rvy = vBy - vAy;
           impactRelSpeed = Math.hypot(rvx, rvy);
@@ -2819,8 +2845,6 @@ export class ArenaSimulation {
             a.vy -= jN * invA * ny;
             b.vx += jN * invB * nx;
             b.vy += jN * invB * ny;
-            if (invIA > 0) a.angularVel = Math.max(-16, Math.min(16, wVelA - rACrossN * jN * invIA * spinBoostA));
-            if (invIB > 0) b.angularVel = Math.max(-16, Math.min(16, wVelB + rBCrossN * jN * invIB * spinBoostB));
 
             const tx = -ny;
             const ty = nx;
@@ -2828,7 +2852,7 @@ export class ArenaSimulation {
             const rACrossT = rAx * ty - rAy * tx;
             const rBCrossT = rBx * ty - rBy * tx;
             const denomT = invSum + rACrossT * rACrossT * invIA + rBCrossT * rBCrossT * invIB;
-            const mu = 0.28;
+            const mu = 0.16;
             const rawJt = denomT > 1e-6 ? -vt / denomT : 0;
             const maxJt = mu * Math.abs(jN);
             const jT = Math.max(-maxJt, Math.min(maxJt, rawJt));
@@ -2836,13 +2860,21 @@ export class ArenaSimulation {
             a.vy -= jT * invA * ty;
             b.vx += jT * invB * tx;
             b.vy += jT * invB * ty;
+
+            const collideTorqueScale = 0.5;
             if (invIA > 0) {
-              a.angularVel = Math.max(-16, Math.min(16, a.angularVel - rACrossT * jT * invIA * spinBoostA));
-              a.wallSpinGrace = Math.max(a.wallSpinGrace || 0, 0.55);
+              const rawDeltaA = -(rACrossN * jN + rACrossT * jT) * invIA * spinBoostA * collideTorqueScale;
+              const maxStepA = 2.8 * Math.min(1.4, spinBoostA);
+              const deltaA = Math.max(-maxStepA, Math.min(maxStepA, rawDeltaA));
+              a.angularVel = clampAngularVel(a, wVelA + deltaA, spinBoostA);
+              a.wallSpinGrace = Math.max(a.wallSpinGrace || 0, 0.35);
             }
             if (invIB > 0) {
-              b.angularVel = Math.max(-16, Math.min(16, b.angularVel + rBCrossT * jT * invIB * spinBoostB));
-              b.wallSpinGrace = Math.max(b.wallSpinGrace || 0, 0.55);
+              const rawDeltaB = (rBCrossN * jN + rBCrossT * jT) * invIB * spinBoostB * collideTorqueScale;
+              const maxStepB = 2.8 * Math.min(1.4, spinBoostB);
+              const deltaB = Math.max(-maxStepB, Math.min(maxStepB, rawDeltaB));
+              b.angularVel = clampAngularVel(b, wVelB + deltaB, spinBoostB);
+              b.wallSpinGrace = Math.max(b.wallSpinGrace || 0, 0.35);
             }
           } else {
             a.vx -= nx * 40 * wA * 2;
@@ -3253,7 +3285,7 @@ export class ArenaSimulation {
           const dislocatePx = h.dislocatePx ?? (isHeavyWeapon ? 9 : isGrinder ? 3.5 : 6);
           const tangBias = h.tangBias ?? (isHeavyWeapon ? 0.42 : isGrinder ? 0.25 : 0.36);
           const contactShove = h.contactShove ?? (isHeavyWeapon ? 185 : isGrinder ? 95 : 120);
-          const spinKick = isHeavyWeapon ? 3.4 : isGrinder ? 1.4 : 2.2;
+          const spinKick = isHeavyWeapon ? 2.4 : isGrinder ? 1.0 : 1.6;
           const bBounds = this.bounds;
           const wCap = Math.max(MAX_BALL_SPEED, 720) * 1.15;
 
@@ -3340,8 +3372,9 @@ export class ArenaSimulation {
                 const hitY = hitTip ? h.y : sy;
                 const cross = (hitX - enemy.x) * py - (hitY - enemy.y) * px;
                 const kickDir = cross >= 0 ? 1 : -1;
-                enemy.angularVel = Math.max(-16, Math.min(16, (enemy.angularVel || 0) + kickDir * spinKick));
-                enemy.wallSpinGrace = Math.max(enemy.wallSpinGrace || 0, 0.45);
+                const spinBoost = getRelicSpinMult(this.getRelicsForOwner(enemy.owner));
+                enemy.angularVel = clampAngularVel(enemy, (enemy.angularVel || 0) + kickDir * spinKick, spinBoost);
+                enemy.wallSpinGrace = Math.max(enemy.wallSpinGrace || 0, 0.32);
               }
             } else if (h.touchTimers[enemy.id] > 0) {
               // Continuous soft momentum shove while swinging entity is still touching the hit ball
@@ -3750,7 +3783,8 @@ export class ArenaSimulation {
               if (dmg > 0) this.dealDamage(enemy, dmg, h.owner, 'zone');
               if (h.slipAngular) {
                 const dir = this.rng() > 0.5 ? 1 : -1;
-                enemy.angularVel = Math.max(-14, Math.min(14, (enemy.angularVel || 0) + dir * h.slipAngular));
+                const spinBoost = getRelicSpinMult(this.getRelicsForOwner(enemy.owner));
+                enemy.angularVel = clampAngularVel(enemy, (enemy.angularVel || 0) + dir * Math.min(3.5, h.slipAngular), spinBoost);
               }
               if (h.slowDuration) {
                 enemy.slowTimer = Math.max(enemy.slowTimer, h.slowDuration);

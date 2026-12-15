@@ -18,7 +18,7 @@ const barA = [[61.7, -9.4], [50.3, 9.4], [-35.7, -42.6], [-24.3, -61.4]];
 export const POLY_SHAPES = {
   // --- Pointy / weapons (nose-forward) ---
   knight: { parts: [[[-44, -46], [18, -46], [58, 0], [18, 46], [-44, 46]]], noseAlign: 2.2 },
-  shield: { parts: [[[-46, -30], [-20, -46], [24, -46], [52, -20], [52, 20], [24, 46], [-20, 46], [-46, 30]]], noseAlign: 1.6 },
+  shield: { parts: [reg(8, 50, Math.PI / 8)], noseAlign: 0 },
   icecone: { parts: [[[-46, -40], [64, 0], [-46, 40]]], noseAlign: 3 },
   dondurma: { parts: [[[-8, -34], [66, 0], [-8, 34]], reg(6, 30, 0, -22, 0)], noseAlign: 2.4 },
   drill: { parts: [[[-50, -32], [-10, -36], [70, 0], [-10, 36], [-50, 32]]], noseAlign: 3.2 },
@@ -29,7 +29,6 @@ export const POLY_SHAPES = {
   blade: { parts: [[[-56, -16], [-20, -24], [66, 0], [-20, 24], [-56, 16]]], noseAlign: 3 },
   spear: { parts: [rect(-66, -10, 40, 10), [[40, -18], [72, 0], [40, 18]]], noseAlign: 3.2 },
   harpoon: { parts: [rect(-62, -9, 10, 9), [[10, -30], [66, 0], [10, 30]]], noseAlign: 3 },
-  axe: { parts: [rect(-60, -8, 34, 8), [[10, -42], [44, -30], [44, 30], [10, 42]]], noseAlign: 1.8 },
   hammer: { parts: [rect(-60, -8, 22, 8), rect(22, -38, 56, 38)], noseAlign: 1.8 },
   anchor: {
     parts: [rect(-52, -8, 40, 8), rect(26, -36, 38, 36), [[-60, -30], [-40, -10], [-40, 10], [-60, 30]]],
@@ -43,7 +42,6 @@ export const POLY_SHAPES = {
   glass: { parts: [rect(-30, -54, 30, 54)], noseAlign: 0 },
   mirror: { parts: [[[-26, -30], [-12, -52], [12, -52], [26, -30], [26, 30], [12, 52], [-12, 52], [-26, 30]]], noseAlign: 0 },
   cannon: { parts: [rect(-10, -18, 66, 18), rect(-48, -30, -10, 30)], noseAlign: 2.4 },
-  machinegun: { parts: [rect(-46, -24, 24, 24), rect(24, -8, 68, 8)], noseAlign: 2.4 },
   shotgun: { parts: [rect(-62, -14, 64, 14), [[-30, 14], [-10, 14], [-16, 36], [-34, 36]]], noseAlign: 2.4 },
   sniper: { parts: [rect(-70, -10, 70, 10), rect(-10, -22, 24, -10)], noseAlign: 2.4 },
   candybox: { parts: [rect(-48, -38, 48, 38)], noseAlign: 0 },
