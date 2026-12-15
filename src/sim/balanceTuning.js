@@ -79,7 +79,7 @@ export const BALANCE_TUNING = {
   tsunami: { hpMult: 1, dmgMult: 0.863, rateMult: 1.048 },
   solar: { hpMult: 1, dmgMult: 0.709, rateMult: 1.068 },
   eclipse: { hpMult: 1, dmgMult: 0.621, rateMult: 1.352 },
-  cloud: { hpMult: 0.96, dmgMult: 0.72, rateMult: 0.95 },
+  cloud: { hpMult: 1, dmgMult: 0.83, rateMult: 1.08 },
   crystal: { hpMult: 1.069, dmgMult: 0.705, rateMult: 1.188 },
   sandstorm: { hpMult: 1, dmgMult: 1.273, rateMult: 1.342 },
   plasma: { hpMult: 1, dmgMult: 0.621, rateMult: 1.003 },
